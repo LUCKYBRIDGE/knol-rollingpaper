@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { GIFTS, HANDS, fontOf, handOf, ADVICE, asGiven, dayOf, dayText, lookOf, BLANK, CLASS_PROMPTS, FLAGS, OCCASIONS, PROMPTS, SAMPLE, STICKERS, THEMES, batches, concerns, concernsOf, countsFor, fromLocalInput, label, lengthOf, needCare, phase, pickFriend, pickPrompts, themeOf, toLocalInput } from '../docs/core.mjs';
+import { replacedAt, GIFTS, HANDS, fontOf, handOf, ADVICE, asGiven, dayOf, dayText, lookOf, BLANK, CLASS_PROMPTS, FLAGS, OCCASIONS, PROMPTS, SAMPLE, STICKERS, THEMES, batches, concerns, concernsOf, countsFor, fromLocalInput, label, lengthOf, needCare, phase, pickFriend, pickPrompts, themeOf, toLocalInput } from '../docs/core.mjs';
 
 const people = [1, 2, 3, 4, 5].map(number => ({ id: `p${number}`, number, name: '' }));
 test('글자 수는 서버와 같이 글자 단위로 센다', () => { assert.equal(lengthOf('  가🙂 '), 2); });
+test('다른 기기에서 로그인해 로그아웃된 때만 이유를 알리고, 닫은 안내는 다시 보이지 않는다', () => {
+  const out = { signedIn: false, replacedAt: 5 };
+  assert.equal(replacedAt(out), 5); assert.equal(replacedAt(out, 5), 0); assert.equal(replacedAt({ ...out, replacedAt: 6 }, 5), 6);
+  for (const session of [{ signedIn: false }, { signedIn: true, replacedAt: 5 }, { signedIn: false, replacedAt: '5' }, null]) assert.equal(replacedAt(session), 0);
+});
 test('이름이 없으면 번호만 부른다', () => { assert.equal(label({ number: 3, name: '' }), '3번'); assert.equal(label({ number: 3, name: '하늘' }), '3번 하늘'); });
 test('공개 시각은 칸에 넣었다 빼도 같다', () => {
   const at = new Date(2026, 11, 30, 9, 0).getTime();

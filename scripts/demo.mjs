@@ -4,6 +4,7 @@
 //   /tree      학생: 크리스마스 트리           /write/tree  장식으로 접히는 글쓰기
 //   /star      학생: 종이별 밤하늘           /write/star    별로 접히는 글쓰기      /guest/star    로그인 없이 보는 밤하늘
 //   /family    가족 롤링페이퍼             /surprise 열린 깜짝 편지(/surprise/later 열리기 전)   /manage 만든 사람의 관리   /member 일반 계정의 목록   /march 3월의 선생님
+//   /replaced  다른 기기에서 로그인해 로그아웃된 학생
 //   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… HAND=round(serif, plain) 으로 바꿀 수 있다
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -93,7 +94,7 @@ function answer(path, body, role) {
     return { stickers: true, board: open, students: receivers(board), received: board.open && board.kind === 'class' ? notes.filter(n => n.status === 'approved').map(n => ({ id: n.id, body: n.body, color: n.color, stickers: n.stickers, teacher: n.from === null && !n.guest })) : null };
   }
   const teaches = role === 'teacher' || role === 'march';
-  if (path === '/session') return role === 'guest' ? { signedIn: false } : role === 'member' ? { signedIn: false, member: true, personId: 'demo-member', name: '하늘' } : { signedIn: true, role: teaches ? 'teacher' : 'student', personId: `demo-${role}`, ...(teaches ? { name: '하늘 선생님' } : { number: 1, name: '가온' }) };
+  if (path === '/session') return role === 'replaced' ? { signedIn: false, replacedAt: 1 } : role === 'guest' ? { signedIn: false } : role === 'member' ? { signedIn: false, member: true, personId: 'demo-member', name: '하늘' } : { signedIn: true, role: teaches ? 'teacher' : 'student', personId: `demo-${role}`, ...(teaches ? { name: '하늘 선생님' } : { number: 1, name: '가온' }) };
   if (path === '/boards' && body) { boards.set(body.id, { board: { id: body.id, title: body.title, guidance: body.guidance, open: false, opensAt: body.opensAt, kind: body.kind ?? 'each', targets: body.targets ?? [], auto: body.auto, named: body.named, link: body.guest ? 'demo-link-demo-link-00' : null, options: { ...LOOK, ...body.options } }, notes: [] }); return {}; }
   if (path === '/boards') return { boards: [...boards.values()].reverse().map(one => ({ ...row(one, teaches), ...(teaches ? season(one.board, role) : {}) })), teaches, className: '5학년 1반', ...(teaches ? { students } : {}) };
   const [, , id, action] = path.split('/'), one = boards.get(id); if (!one) return null;
@@ -114,12 +115,13 @@ function answer(path, body, role) {
   }
   const data = full(one, teaches); return { ...data, skipped, ...(teaches ? { board: { ...data.board, ...season(one.board, role) } } : {}) };
 }
-const DOORS = { '/family': ['guest', '#/f/demo-family-demo-link1'], '/surprise': ['guest', '#/f/demo-family-demo-link2'], '/surprise/later': ['guest', '#/f/demo-family-demo-link3'], '/manage': ['guest', '#/m/cccccccc-cccc-4ccc-8ccc-000000000001.demo-manage-key-demo-0'], '/member': ['member', '#/'], '/march': ['march', '#/'], '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/tree': ['student', `#/b/${XMAS}`], '/write/tree': ['student', `#/b/${GIFT}`], '/write/star': ['student', `#/b/${EVE}`], '/star': ['student', `#/b/${STAR}`], '/guest/star': ['guest', '#/g/demo-link-demo-link-01'], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'] };
+const DOORS = { '/family': ['guest', '#/f/demo-family-demo-link1'], '/surprise': ['guest', '#/f/demo-family-demo-link2'], '/surprise/later': ['guest', '#/f/demo-family-demo-link3'], '/manage': ['guest', '#/m/cccccccc-cccc-4ccc-8ccc-000000000001.demo-manage-key-demo-0'], '/member': ['member', '#/'], '/march': ['march', '#/'], '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/tree': ['student', `#/b/${XMAS}`], '/write/tree': ['student', `#/b/${GIFT}`], '/write/star': ['student', `#/b/${EVE}`], '/star': ['student', `#/b/${STAR}`], '/guest/star': ['guest', '#/g/demo-link-demo-link-01'], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'], '/replaced': ['replaced', '#/'] };
 createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname), role = /demo=(\w+)/.exec(request.headers.cookie ?? '')?.[1] ?? 'student';
   try {
     if (path.startsWith('/api/')) {
       let text = ''; for await (const part of request) text += part;
+      if (role === 'replaced' && /\/rolling\/(boards|papers$)/.test(path)) { response.writeHead(401, { 'Content-Type': 'application/json' }); return response.end(JSON.stringify({ success: false, error: { code: 'SESSION_REQUIRED' } })); }
       const data = answer(path.replace('/api/v1/rolling', ''), text ? JSON.parse(text) : null, role);
       response.writeHead(data ? 200 : 404, { 'Content-Type': 'application/json' }); return response.end(JSON.stringify(data ? { success: true, data } : { success: false, error: { code: 'BOARD_NOT_FOUND' } }));
     }

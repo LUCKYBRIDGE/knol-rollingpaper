@@ -132,6 +132,14 @@ details summary{align-content:center;min-height:44px;cursor:pointer;font-weight:
 .lesson{list-style:decimal;padding:4px 0 6px 1.3em;display:grid;gap:6px}.flags{width:100%;display:flex;flex-wrap:wrap;gap:6px}.flags span{padding:2px 11px;border-radius:99px;background:#f3ead9;font-size:14px;font-weight:700}.flags .hurt{background:#fbdcdc;color:#8c1f2a}
 .leave{justify-self:start}
 
+/* 가족 롤링페이퍼와 저장하기 */
+.saved .gift{min-height:calc(100dvh - 90px)}
+.actions.start{justify-content:flex-start;margin-top:12px}.together{justify-content:center}.together .btn{min-height:58px}a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.shelf{display:grid;gap:18px;padding-top:18px}.warn{background:#fff3c9}.note .edit{display:block;margin:8px 0 0;min-height:44px;padding:0 16px;font-size:15px;background:#fffdf9d9}.note.c0 .edit{background:#fffdf9}
+.leaving{display:grid;gap:8px;margin-top:12px}.leaving li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--surface)}
+.choices{display:grid;gap:10px}.choice{display:grid;gap:2px;width:100%;padding:14px 16px;text-align:left;border:1.5px solid #d3c7b1;border-radius:14px;background:#fff;cursor:pointer}.choice:hover{border-color:var(--ink)}.choice:disabled{opacity:.5}
+.option{display:grid;gap:10px}.choice[aria-expanded=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.keepers{display:grid;gap:10px;padding:2px 4px 8px}.keepers[hidden]{display:none}.dialog h3{margin:0;font-size:18px}.panel.first{display:grid;gap:10px;padding:16px;background:#fff6d8;box-shadow:none}.pictures{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.pictures video{width:100%;aspect-ratio:9/16;border-radius:10px;background:#e8dcc6;box-shadow:var(--lift)}.pictures img{width:100%;height:auto;border-radius:8px;box-shadow:var(--lift)}
+
 /* 움직임: 종이를 펼치는 순간에만 크게 쓴다 */
 /* 유리병: 화면 전체에 그린 3D 장면 위에 글과 단추를 올린다. */
 .jar{position:fixed;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;z-index:0}.jar.ready{opacity:1;transition:opacity .6s}

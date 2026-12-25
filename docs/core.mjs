@@ -63,6 +63,37 @@ export function themeOf({ kind, title = '', guidance = '' }) {
   for (const text of [title, guidance]) { const hit = Object.keys(THEMES).find(key => THEMES[key][1]?.test(text)); if (hit) return hit; }
   return 'any';
 }
+/** 가족 롤링페이퍼의 참고 문구. 모양은 THEMES 와 같다. */
+export const FAMILY_THEMES = {
+  birthday: ['생신·생일', /생신|생일|환갑|칠순|팔순/, [
+    '생신 축하드려요. 어릴 때 시장에 가면 꼭 호떡을 사 주시던 게 아직도 생각나요.', '할머니, 생신 축하해요! 방학 때 같이 만든 만두가 세상에서 제일 맛있었어요.', '생일 축하해. 네가 처음 걷던 날 온 가족이 손뼉 치던 게 엊그제 같은데 벌써 이렇게 컸네.',
+    '아버지, 무뚝뚝해서 말은 못 했지만 새벽마다 먼저 일어나 차를 데워 두신 거 다 알고 있었어요.', '올해는 가고 싶다고 하신 바다에 꼭 같이 가요. 제가 운전할게요.', '생일 축하해! 힘들 때마다 전화 받아 줘서 고마워. 올해는 네 이야기도 많이 들려줘.']],
+  thanks: ['고마운 마음', /어버이|고마|감사|사랑/, [
+    '엄마, 도시락 뚜껑에 써 주던 짧은 편지 덕분에 점심시간이 기다려졌어요.', '아빠가 자전거 뒤를 잡아 주다가 몰래 손을 놓은 날, 저 정말 기뻤어요.', '늦게 들어온 날에도 국을 다시 데워 주셔서 고마워요. 이제는 제가 차려 드릴게요.',
+    '형, 내가 시험 망친 날 아무 말 없이 떡볶이 사 준 거 고마웠어.', '아이 키워 보니 이제야 알겠어요. 두 분이 얼마나 애쓰셨는지요.', '언니가 물려준 옷이 창피하다고 울었던 거 미안해. 사실 언니가 입은 게 멋져 보였어.']],
+  wedding: ['결혼·돌잔치', /결혼|돌잔치|첫돌|약혼|두 사람/, [
+    '결혼 축하해! 둘이 처음 인사 왔던 날, 서로 반찬을 챙겨 주는 모습이 참 보기 좋았어.', '싸운 날에도 밥은 같이 먹으면 좋겠어. 우리가 살아 보니 그게 제일이더라.', '첫돌 축하해. 네가 태어난 날 밤, 온 가족이 전화기를 붙들고 웃고 울었단다.',
+    '두 분 결혼기념일 축하드려요. 산책하실 때 늘 손잡고 걷는 모습이 좋아요.', '언니, 이제 자주 못 봐도 매주 전화하자. 결혼 정말 축하해.', '건강하게만 자라렴. 이모가 자전거는 꼭 가르쳐 줄게.']],
+  cheer: ['응원', /응원|수능|시험|취업|군대|입대|유학|이사|퇴원|힘내/, [
+    '매일 늦게까지 불 켜진 네 방을 봤어. 결과가 어떻든 우리는 네가 자랑스러워.', '훈련 힘들지? 네가 좋아하는 김치찌개 끓여 놓고 기다릴게.', '새로운 곳이 낯설면 언제든 전화해. 밤늦어도 괜찮아.',
+    '병원에서도 간호사님께 농담하시던 우리 아빠, 얼른 나아서 또 같이 등산 가요.', '떨리면 어릴 때 우리가 하던 것처럼 손가락 열 개를 천천히 접어 봐.', '첫 출근 축하해! 첫날 신은 구두 불편하면 말해. 내가 하나 사 줄게.']],
+  year: ['새해·연말', /새해|설날|추석|연말|크리스마스|한 해|올해/, [
+    '올해 제일 좋았던 날은 다 같이 바닷가에서 라면 끓여 먹은 날이야.', '새해에는 건강 검진 미루지 마세요. 제가 예약해 드릴게요.', '한 해 동안 고생 많았어. 우리 가족이 모두 무사히 모여서 그것만으로 고마워.',
+    '메리 크리스마스! 작년에 만든 삐뚤빼뚤한 케이크, 올해도 같이 만들자.', '추석에 송편 빚다가 다 같이 웃은 게 자꾸 생각나요. 다음에도 꼭 모여요.', '내년에는 한 달에 한 번 영상 통화 하기로 해요. 제가 먼저 걸게요.']],
+  any: ['언제든지', null, [
+    '우리 가족 여행 중에 길을 잃어서 헤맸던 날이 이상하게 제일 재미있었어.', '말로 하기 쑥스러워서 여기에 써요. 항상 제 편이 되어 줘서 고마워요.', '요즘 통화할 때 목소리가 피곤해 보여서 걱정했어. 이번 주말에 밥 먹으러 갈게.',
+    '우리 집 거실에서 다 같이 귤 까먹던 겨울이 그리워.', '어릴 때 써 주신 편지를 아직 가지고 있어요. 이번에는 제가 써 볼게요.', '막내가 벌써 이만큼 컸다니! 같이 찍은 사진을 보면서 한참 웃었어.']],
+};
+export const familyThemeOf = ({ title = '', guidance = '' }) => { for (const text of [title, guidance]) { const hit = Object.keys(FAMILY_THEMES).find(key => FAMILY_THEMES[key][1]?.test(text)); if (hit) return hit; } return 'any'; };
+export const FAMILY_LOOK = { gift: 'flower', dates: true, order: 'oldest' };
+export const FAMILY_OCCASIONS = [
+  { name: '생신', title: '생신을 축하드려요', guidance: '함께한 일 가운데 기억에 남는 일을 하나씩 써 주세요.' },
+  { name: '어버이날', title: '엄마 아빠, 고마워요', guidance: '말로 하지 못했던 고마운 일을 써 주세요.' },
+  { name: '생일', title: '생일 축하해', guidance: '축하 인사와 함께, 올 한 해 바라는 일을 써 주세요.' },
+  { name: '결혼', title: '두 사람의 시작을 축하해', guidance: '두 사람에게 해 주고 싶은 말을 써 주세요.' },
+  { name: '응원', title: '우리가 응원할게', guidance: '힘이 날 만한 한마디를 써 주세요.' },
+  { name: '한 해 마무리', title: '올해 우리 가족', guidance: '올해 가장 좋았던 날과, 내년에 함께하고 싶은 일을 써 주세요.' },
+];
 export const SAMPLE = '체육 시간에 내가 넘어졌을 때 네가 제일 먼저 달려와 줬잖아. 창피했는데 네가 괜찮다고 해 줘서 마음이 놓였어. 고마워!';
 /** 방금 본 것을 빼고 세 문장을 고른다. */
 export function pickPrompts(seen = [], random = Math.random, from = PROMPTS) {
@@ -107,6 +138,37 @@ export const STATUS = { waiting: '선생님 확인 전', approved: '선생님 �
 /** 이만큼도 받지 못한 학생을 선생님에게 알린다. */
 export const FEW = 3;
 
+/** 낱말에서 줄을 나눈다. 한 줄보다 긴 낱말만 글자에서 자른다. wide(글) 는 그 글의 폭이다. */
+export function wrapWords(text, width, wide) {
+  const lines = [];
+  for (const row of text.split('\n')) {
+    let line = '';
+    for (const word of row.split(' ')) {
+      const next = line ? `${line} ${word}` : word;
+      if (wide(next) <= width) { line = next; continue; }
+      if (line) lines.push(line);
+      line = '';
+      for (const letter of word) { if (line && wide(line + letter) > width) { lines.push(line); line = ''; } line += letter; }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+/**
+ * 영상에서 내려가는 빠르기. 글마다 읽을 시간을 그 글이 놓인 높이에 나눠 주고, 화면 가운데가 그만큼 머물며 내려간다.
+ * notes: [{ y, h, letters }], at(초) 는 그때 화면 위쪽의 자리다. 아주 많으면 4분 안에 끝나게 서두른다.
+ */
+export function pace(notes, height, view, longest = 240) {
+  const BIN = 10, bins = new Float64Array(Math.max(1, Math.ceil(height / BIN))).fill(BIN / 900);
+  for (const { y, h, letters } of notes) { const first = Math.floor(y / BIN), count = Math.max(1, Math.round(h / BIN)), each = (.9 + letters * .07) / count; for (let i = first; i < Math.min(bins.length, first + count); i += 1) bins[i] += each; }
+  const smooth = bins.map((_, i) => { let sum = 0, n = 0; for (let k = Math.max(0, i - 14); k <= Math.min(bins.length - 1, i + 14); k += 1) { sum += bins[k]; n += 1; } return sum / n; });
+  const total = smooth.reduce((sum, value) => sum + value, 0), hurry = Math.min(1, longest / total), ends = []; let sum = 0;
+  for (const value of smooth) { sum += value * hurry; ends.push(sum); }
+  const last = Math.max(0, height - view); let i = 0;
+  return { seconds: sum, at(time) { if (time >= sum) return last; if (i && ends[i - 1] > time) i = 0; while (ends[i] < time) i += 1; const from = i ? ends[i - 1] : 0, middle = (i + (time - from) / (ends[i] - from)) * BIN; return Math.min(last, Math.max(0, middle - view / 2)); } };
+}
+/** 저장할 파일 이름. 기기가 받지 않는 글자를 뺀다. */
+export const fileName = (title, who, tail, kind) => `${[title, who].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80) || '롤링페이퍼'}${tail}.${kind}`;
 /** PostgreSQL 과 같이 글자(코드 포인트) 수로 센다. */
 export const lengthOf = text => [...text.trim()].length;
 /** 반 전체가 함께 쓰는 종이의 받는 이. 번호가 0 이다. */
@@ -156,8 +218,10 @@ const MESSAGES = {
   OFFLINE: '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', SERVER_BUSY: '지금 쓰는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.',
   RATE_LIMITED: '너무 빨리 여러 번 눌렀어요. 잠시 뒤 다시 눌러 주세요.', SESSION_REQUIRED: '로그인이 끝났어요. 다시 로그인하면 이어서 할 수 있어요.',
   PERSON_CHANGED: '다른 사람이 로그인했어요. 다시 로그인해 주세요.', BOARD_OPEN: '이미 공개되어 이제 쓰거나 고칠 수 없어요.',
-  BOARD_NOT_FOUND: '없어진 롤링페이퍼예요.', BOARD_LOCKED: '선생님이 지금은 쓰기를 멈췄어요. 쓰던 글은 그대로 두었다가 나중에 저장해 주세요.', WRITER_BLOCKED: '지금은 글을 쓸 수 없어요. 선생님께 여쭤보세요.', NAMES_FIXED: '이미 쓴 글이 있어서 이름을 공개하도록 바꿀 수 없어요.', TOO_MANY_NOTES: '글이 너무 많이 모였어요. 선생님께 알려 주세요.', NOTE_TOO_LONG: '선생님이 정한 글자 수보다 길어요. 조금 줄여 주세요.', NOTE_NOT_FOUND: '그 사이 지워진 글이에요. 새로 고쳐 주세요.', LINK_CLOSED: '이 링크는 닫혔어요. 선생님께 새 링크를 받아 주세요.', STUDENT_NOT_FOUND: '이 친구를 찾지 못했어요. 화면을 새로 고쳐 주세요.',
-  TOO_MANY_BOARDS: '롤링페이퍼는 한 반에 30개까지예요. 쓰지 않는 것을 지워 주세요.', NO_CLASSROOM: '놀스토리에서 학급을 먼저 만들어 주세요.',
+  BOARD_NOT_FOUND: '없어진 롤링페이퍼예요.', BOARD_LOCKED: '선생님이 지금은 쓰기를 멈췄어요. 쓰던 글은 그대로 두었다가 나중에 저장해 주세요.', WRITER_BLOCKED: '지금은 글을 쓸 수 없어요. 선생님께 여쭤보세요.', NAMES_FIXED: '이미 쓴 글이 있어서 이름을 공개하도록 바꿀 수 없어요.', TOO_MANY_NOTES: '글이 너무 많이 모였어요. 선생님께 알려 주세요.', NOTE_TOO_LONG: '선생님이 정한 글자 수보다 길어요. 조금 줄여 주세요.', NOTE_NOT_FOUND: '그 사이 지워진 글이에요. 새로 고쳐 주세요.', LINK_CLOSED: '이 링크는 닫혔거나 기한이 지났어요. 링크를 보내 준 사람에게 물어봐 주세요.', STUDENT_NOT_FOUND: '이 친구를 찾지 못했어요. 화면을 새로 고쳐 주세요.',
+  TOO_MANY_BOARDS: '계정에 둘 수 있는 만큼 다 찼어요. 선생님은 40개, 일반 계정은 2개까지예요. 쓰지 않는 것을 지워 주세요.', NO_CLASSROOM: '놀스토리에서 학급을 먼저 만들어 주세요.',
+  PAPER_LOCKED: '만든 사람이 쓰기를 멈췄어요. 쓰던 글은 그대로 두었다가 나중에 저장해 주세요.', PAPER_FULL: '글 100개가 모두 찼어요. 만든 사람에게 알려 주세요.', NOTE_NOT_YOURS: '이 글은 쓴 기기에서만 고칠 수 있어요.', ADULTS_ONLY: '학생 계정으로는 만들 수 없어요. 링크를 받은 롤링페이퍼에 쓰는 것은 할 수 있어요.',
+  TOO_MANY_TODAY: '오늘 만들 수 있는 만큼 만들었어요. 내일 다시 만들거나 로그인해 주세요.', SHARED_FULL: '지금은 새로 만들 자리가 없어요. 놀퀴즈 아이디로 로그인하면 만들 수 있어요.', KEEP_TOO_EARLY: '1년 더 보관은 지워지는 해 3월부터 신청할 수 있어요.', KEEP_NOT_NEEDED: '이 롤링페이퍼는 지울 때까지 남아요.',
   ROLLING_OFF: '롤링페이퍼를 준비하고 있어요. 조금 뒤에 다시 와 주세요.',
 };
 export const messageOf = error => MESSAGES[error?.code] ?? '하지 못했어요. 잠시 뒤 다시 눌러 주세요.';

@@ -214,10 +214,10 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     fragmentShader: 'varying float vGlow; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = exp(-d * d * 4.) * vGlow; gl_FragColor = vec4(vec3(1., .86, .58) * a, 0.); }' }));
   dust.frustumCulled = false; dust.renderOrder = 3; if (!starry && !festive) room.add(dust);
 
-  let place = null, width = 1, height = 1, far = 9, clock = 0, last = 0, frame = 0, play = null, over = false, density = Math.min(devicePixelRatio || 1, 2), slow = 0, drawn = 0;
+  let place = null, width = 1, height = 1, far = 9, clock = 0, last = 0, frame = 0, play = null, over = false, density = set.size ? 1 : Math.min(devicePixelRatio || 1, 2), slow = 0, drawn = 0;
   const aim = new Vector3(), pointer = { x: 0, y: 0, sx: 0, sy: 0 };
   function fit() {
-    width = view.clientWidth || innerWidth; height = view.clientHeight || innerHeight;
+    [width, height] = set.size ?? [view.clientWidth || innerWidth, view.clientHeight || innerHeight];
     renderer.setPixelRatio(density); renderer.setSize(width, height, false); camera.aspect = width / height;
     // 세로 화면에서는 병이 폭에 맞고, 가로 화면에서는 높이에 맞는다.
     const tall = Math.tan(camera.fov * Math.PI / 360); far = Math.max(2.3 / tall, 1.55 / (tall * camera.aspect));
@@ -371,8 +371,8 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     frame = 0; if (over) return;
     const step = Math.min(.1, last ? (now - last) / 1000 : .016), raw = last ? now - last : 0; last = now; clock += step; if (play) play.time += play.back ? -step * play.rate : step;
     // 느린 기기에서는 화소를 줄인다. 움직임이 먼저다.
-    if (drawn++ > 4 && raw > 30 && raw < 3000) slow += raw / 40; else slow = Math.max(0, slow - .5);
-    if (slow > 14 && density > .8) { density = Math.max(.8, density * .72); slow = 0; fit(); }
+    if (set.size) { /* 영상은 시각을 정해 두고 그린다. */ } else if (drawn++ > 4 && raw > 30 && raw < 3000) slow += raw / 40; else slow = Math.max(0, slow - .5);
+    if (set.size) { /* 화소를 줄이지 않는다. */ } else if (slow > 14 && density > .8) { density = Math.max(.8, density * .72); slow = 0; fit(); }
     // 가장 낮춰도 초당 여덟 장이 안 되면 3D를 그만둔다.
     else if (!play && raw > 125 && slow > 14) return onSlow();
     if (play?.back && play.time <= 0) finish();
@@ -406,6 +406,8 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     settle() { if (play?.back) finish(); },
     pull(amount) { pull.want = clamp(amount); },
     nudge() { jolt = 0; onSound(starry || festive ? 'twinkle' : posy ? 'rustle' : 'tap'); },
+    /** 영상용(still, set.size): 정한 만큼만 시간을 보내고 한 장을 그린다. 실제로 걸린 시간과 상관없다. */
+    step(seconds) { cancelAnimationFrame(frame); paint(last + seconds * 1000); },
     /** 확인용: 정한 시각의 장면 하나를 그린다. */
     peek(time) { cancelAnimationFrame(frame); clock = time + 3; if (play) play.time = time; stage(clock); pose(clock); renderer.render(scene, camera); },
   };

@@ -3,6 +3,7 @@ import { art, artOf, ribbonOf } from './art.mjs';
 import { PAPERS, PATTERN, TALES, button, calm, dress, gift, h, letters, main, paper, playing, scroll, show, signed, sticker, taleOf } from './scene.mjs';
 import { openLogin } from './knol-login.mjs';
 import { makeFamily, place } from './family.mjs';
+import { cardOf, loadKakao, pictureOf, sendCard } from './kakao.mjs';
 import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
 
 const notice = document.getElementById('notice'), account = document.getElementById('account');
@@ -382,8 +383,13 @@ function save({ board, who = '', received = [], link = '', early = false }) {
   const choices = h('div', { className: 'choices' }), show = file => { const url = URL.createObjectURL(file); urls.push(url); return url; };
   const address = link && h('input', { readOnly: true, value: link, 'aria-label': '함께 쓰는 링크', onfocus: event => event.target.select() });
   const copy = async text => { error.textContent = ''; try { await navigator.clipboard.writeText(link); told.textContent = text; } catch { address.select(); told.textContent = '링크를 골라 두었어요. 복사해 주세요.'; } };
-  /** 휴대폰에서는 공유 창이 열리고 거기서 카톡을 고른다. 공유 창이 없는 컴퓨터에서는 링크를 복사한다. */
+  /** 카카오 스크립트를 부르지 못했을 때와 다른 앱으로 보낼 때. 공유 창이 없는 컴퓨터에서는 링크를 복사한다. */
   const sendLink = async () => { if (navigator.share) { try { return await navigator.share({ title: board.title, text: `‘${board.title}’ 롤링페이퍼에 한마디 남겨 주세요.`, url: link }); } catch (problem) { if (problem?.name === 'AbortError') return; } } await copy('링크를 복사했어요. 카톡 대화방에 붙여 넣어 주세요.'); };
+  /** 그림 카드. 카카오를 부르지 못하면 같은 단추가 링크만 보낸다. */
+  const card = link && cardOf(board, link); let talk = null;
+  const sendTalk = () => { error.textContent = ''; if (!talk) return void sendLink(); try { sendCard(talk, card); told.textContent = '카카오톡에서 받을 사람을 골라 주세요.'; } catch (problem) { console.error(problem); told.textContent = '카카오톡 창을 열지 못했어요. 새 창을 허용하거나 링크를 복사해 보내 주세요.'; } };
+  const other = link && navigator.share ? button('다른 앱으로 보내기', sendLink) : null;
+  const talking = link && button('카톡 준비 중', sendTalk, 'primary'); if (link) { talking.disabled = true; loadKakao().then(ready => { talk = ready; }, () => { box.querySelector('.talk').remove(); other?.remove(); told.textContent = '카톡 카드를 준비하지 못해 링크만 보낼 수 있어요.'; }).finally(() => { talking.textContent = talk ? '카톡으로 보내기' : '링크 보내기'; talking.disabled = false; if (box.contains(document.activeElement) || document.activeElement === document.body) talking.focus({ preventScroll: true }); }); }
   const choice = (name, text, work, wait, hint, look = () => null) => {
     const head = h('button', { type: 'button', className: 'choice', 'aria-expanded': 'false' }, h('b', {}, name), h('span', { className: 'small' }, text)), spot = h('div', { className: 'keepers', 'aria-live': 'polite', hidden: true });
     let made = false;
@@ -414,10 +420,10 @@ function save({ board, who = '', received = [], link = '', early = false }) {
     choice('이미지', '글만 한눈에 보여요.', keeper => keeper.toImages(given), '그림을 만드는 중이에요.', files => files.length > 1 ? `글이 많아 ${files.length}장으로 나눴어요.` : '그림이 다 됐어요.', files => files.map(file => h('img', { src: show(file), alt: file.name }))),
   ].filter(Boolean));
   const box = dialog(link ? '카톡으로 공유하기' : '저장하고 보내기',
-    link && h('section', { className: 'panel first' }, h('h3', {}, '함께 쓰는 링크'), h('p', { className: 'small' }, early ? '받은 사람은 로그인 없이 글을 써요. 모인 글은 열리는 날부터 볼 수 있어요.' : '받은 사람은 로그인 없이 최신 글을 보고 바로 이어 써요.'), address, h('div', { className: 'actions start' }, button('링크 복사', () => copy('링크를 복사했어요.')), button('링크 보내기', sendLink, 'primary')), told),
+    link && h('section', { className: 'panel first' }, h('h3', {}, '함께 쓰는 링크'), h('p', { className: 'small' }, early ? '받은 사람은 로그인 없이 글을 써요. 모인 글은 열리는 날부터 볼 수 있어요.' : '받은 사람은 로그인 없이 최신 글을 보고 바로 이어 써요.'), h('div', { className: 'talk', role: 'group', 'aria-label': '카톡에 보일 카드' }, h('img', { src: pictureOf(board), width: 960, height: 720, alt: '' }), h('div', {}, h('b', {}, card.content.title), h('span', {}, card.content.description), h('i', { 'aria-hidden': 'true' }, card.buttons[0].title))), h('div', { className: 'actions start' }, talking, button('링크 복사', () => copy('링크를 복사했어요.')), other), told, address),
     received.length > 0 && [link && h('h3', {}, '지금 모습 그대로 보내기'), h('p', { className: 'small' }, `지금까지 모인 글을 담아요.${link ? ' 보낸 뒤에도 롤링페이퍼에는 계속 쓸 수 있어요.' : ''} 한번 보낸 것은 여기서 글을 지워도 받은 사람에게 남아요.`), early && h('p', { className: 'tip' }, '아직 열리지 않은 깜짝 편지예요. 아래 것으로 보내면 받은 사람이 지금 바로 글을 읽어요.'), kakao, choices, error],
     h('div', { className: 'actions' }, received.length > 0 && button('인쇄하기', () => { box.close(); print([{ title: board.title, who, notes: received }]); }), button('닫기', () => box.close())));
-  if (link) { box.querySelector('.first .primary').focus({ preventScroll: true }); box.scrollTop = 0; }
+  if (link) box.scrollTop = 0;
   box.addEventListener('close', () => { signal.stopped = true; urls.forEach(url => URL.revokeObjectURL(url)); });
 }
 const family = makeFamily({ act, ask, dialog, say, save, settings, write, login, start, broken, message: messageOf, shown: setShown, account: on => { account.hidden = !on; }, turn: () => { const mine = ++turn; return () => mine === turn; } });

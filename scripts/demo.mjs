@@ -12,7 +12,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../docs/', import.meta.url)), port = Number(process.env.PORT ?? 8179), count = Number(process.env.NOTES ?? 12), HAND = process.env.HAND ?? 'pen';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const WORDS = ['급식 당번 바꿔 줘서 고마워!', '같이 줄넘기 연습해서 즐거웠어', '운동회 때 끝까지 뛰는 모습이 멋있었어.', '발표할 때 제일 먼저 웃어 줘서 용기가 났어.\n나도 다른 친구가 발표할 때 그렇게 해 줄게.', '너는 모르는 문제를 끝까지 설명해 주는 친구야. 네 덕분에 분수가 쉬워졌어!', '네 그림 볼 때마다 기분이 좋아져. 내년에도 많이 그려 줘.', '넘어졌을 때 보건실까지 같이 가 줘서 정말 고마웠어.', '내년에도 같이 축구하자!'];
 const NAMES = ['가온', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', '자람', '차오름', '하늘', '한별'];
 const students = NAMES.map((name, i) => ({ id: `s${i + 1}`, number: i + 1, name }));

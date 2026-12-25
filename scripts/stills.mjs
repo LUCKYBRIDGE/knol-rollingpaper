@@ -19,6 +19,8 @@ const STILLS = {
   ...Object.fromEntries([0, 1, 2].map(k => [`starring${k}`, { ...card, gift: 'star', notes: notes(4, k * 2), seed: 9 + k * 13, set: { side: 0, loose: [lucky(P[(k * 2 + 1) % 6], -1.5, .2, .3, .85), lucky(P[(k * 2 + 4) % 6], 1.45, .05, -.25, .7)] } }])),
   ...Object.fromEntries([0, 1, 2].map(k => [`tree${k}`, { ...card, gift: 'tree', notes: notes(12, k * 2), seed: 3 + k * 18, set: { side: 0 } }])),
   ...Object.fromEntries([0, 1, 2].map(k => [`treeing${k}`, { ...card, gift: 'tree', notes: notes(5, k * 2), seed: 9 + k * 13, set: { side: 0, loose: [{ kind: 'ball', paper: P[(k * 2 + 5) % 6], at: [-1.75, .25, .9], turn: [.3, 0, .5], size: .6, fold: 1, wings: .05 }, { kind: 'star', paper: P[(k * 2 + 2) % 6], at: [1.7, .1, 1.25], turn: [-1.2, 0, 2.8], size: .6, fold: 1, wings: .1 }] } }])),
+  // 카톡 카드에 보이는 그림. 카카오가 읽어 가므로 JPG 로 둔다.
+  ...Object.fromEntries(['crane', 'flower', 'star', 'tree'].flatMap(gift => [0, 1, 2].map(k => [`card/${gift}${k}`, { ...card, gift, name: '마음을 담아', notes: notes(12, k * 2), seed: 3 + k * 18, set: { side } }]))),
   empty: { ...card, notes: [], seed: 5, set: { side: -.04, out: [1.7, .6, .4], loose: [] } },
   sheets: { ...card, notes: [], set: { jar: false, side, far: .66, eye: 4.4, aim: .1, loose: [sheet(P[2], -.75, .1, .28, 1.5, .03), sheet(P[1], .65, -.2, -.2, 1.5, .08), sheet(P[0], .1, .75, .06, 1.5, .14, 1)] } },
   crane: { ...card, notes: [], set: { jar: false, side, far: .62, eye: 2.2, aim: .62, loose: [{ ...crane(P[1], .1, .3, -.5, 1.75), at: [.1, .37, .3] }, crane(P[2], -1.5, -.9, 2.2, 1.1), crane(P[0], 1.65, -1.1, .4, 1.1)] } },
@@ -29,11 +31,11 @@ const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle
 await Promise.all(Object.entries(STILLS).filter(([key]) => !only.length || only.includes(key)).map(async ([key, { width, height, set, ...rest }]) => {
   const page = await browser.newPage({ viewport: { width, height } }); page.on('pageerror', error => console.error(key, error.message));
   await page.goto('http://localhost:8179/mark.svg'); await page.goto('http://localhost:8179/index.html');
-  const data = await page.evaluate(async ({ set, rest, name }) => {
+  const data = await page.evaluate(async ({ set, rest, name, photo }) => {
     const view = document.createElement('canvas'); view.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'; document.body.replaceChildren(view);
     const scene = await (await import('/jar.mjs')).createJar(view, { name, still: true, seed: 1, ...rest, set }); scene.peek(2);
-    const flat = document.createElement('canvas'); flat.width = view.width; flat.height = view.height; flat.getContext('2d').drawImage(view, 0, 0); return flat.toDataURL('image/webp', .86);
-  }, { set, rest, name });
-  await writeFile(new URL(`../docs/art/${key}.webp`, import.meta.url), Buffer.from(data.split(',')[1], 'base64')); await page.close();
+    const flat = document.createElement('canvas'); flat.width = view.width; flat.height = view.height; flat.getContext('2d').drawImage(view, 0, 0); return flat.toDataURL(photo ? 'image/jpeg' : 'image/webp', .86);
+  }, { set, rest, name, photo: key.startsWith('card/') });
+  await writeFile(new URL(`../docs/art/${key}.${key.startsWith('card/') ? 'jpg' : 'webp'}`, import.meta.url), Buffer.from(data.split(',')[1], 'base64')); await page.close();
 }));
 await browser.close();

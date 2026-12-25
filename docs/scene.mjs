@@ -1,6 +1,6 @@
 // 글 종이를 그리고 연출로 여는 부분. 사이트와 저장한 HTML 파일(keep.mjs)이 함께 쓴다. 서버도 로그인도 모른다.
 import { artOf, ribbonOf } from './art.mjs';
-import { STICKERS, dayText, lookOf } from './core.mjs';
+import { STICKERS, dayText, handOf, lookOf } from './core.mjs';
 import { play, setSound, soundOn } from './sound.mjs';
 
 export const main = document.getElementById('main');
@@ -41,6 +41,8 @@ export const PAPERS = ['#ffeb9c', '#ffc9d6', '#b9dcfa', '#cdebb8', '#d8caff', '#
 export const SHEETS = ['#fff4bd', '#ffe1e8', '#d8edfd', '#e2f4d6', '#eae2ff', '#ffe8d3'];
 export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 export function leaveJar() { const old = jar; jar = null; old?.leave(); }
+/** 이 종이에 고른 글씨체를 화면 전체(글쓰기 창과 인쇄까지)에 쓴다. 종이가 없으면 손글씨로 돌아간다. */
+export const dress = board => { document.body.dataset.hand = lookOf(board).hand; };
 export const letters = (who, received, unroll, board, extra = () => null) => scroll(who ? `${who}에게` : board.title, received.map(note => paper(note, signed(note), extra(note))), `look-${lookOf(board).look} ${unroll ? 'unroll' : ''}`);
 /** 글 종이가 화면에 놓인 자리(px)와 기울기. */
 export const placeOf = node => { const box = node.getBoundingClientRect(), angle = parseFloat(new DOMMatrix(getComputedStyle(node).transform).b) || 0; return { x: box.left + box.width / 2, y: box.top + box.height / 2, w: node.offsetWidth, h: node.offsetHeight, turn: angle }; };
@@ -109,7 +111,7 @@ export function gift(given, again = false) {
       onDone() { folding = false; const had = document.activeElement === mine.skip; mine.skip.remove(); document.body.classList.remove('jar-open'); hold(); if (had) open.focus({ preventScroll: true }); },
     });
   };
-  import('./jar.mjs').then(module => jar === mine && module.createJar(view, { gift: style, notes: received.map(note => ({ paper: PAPERS[note.color], pattern: PATTERN[note.color] })), name: who ? `${who}에게` : short(title), ribbon: RIBBON[ribbonOf(id)], still: calm(), grips: calm() ? null : grips, onSound: play, seed: ribbonOf(id) * 97 + received.length, onSlow: flat, space: () => picture.isConnected ? picture.getBoundingClientRect() : room }))
+  import('./jar.mjs').then(module => jar === mine && module.createJar(view, { gift: style, hand: handOf(board), notes: received.map(note => ({ paper: PAPERS[note.color], pattern: PATTERN[note.color] })), name: who ? `${who}에게` : short(title), ribbon: RIBBON[ribbonOf(id)], still: calm(), grips: calm() ? null : grips, onSound: play, seed: ribbonOf(id) * 97 + received.length, onSlow: flat, space: () => picture.isConnected ? picture.getBoundingClientRect() : room }))
     .then(scene => { if (!scene) return; if (jar !== mine) return scene.stop(); mine.scene = scene; if (folding) fold(scene); view.classList.add('ready'); })
     .catch(flat);
 }

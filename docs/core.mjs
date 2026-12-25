@@ -18,12 +18,21 @@ export const CLASS_PROMPTS = [
   '우리 반에서 ____ 을(를) 배웠어.', '다음에 우리 반이 다 같이 ____ 하면 좋겠어.', '____ 시간에 모두 함께 ____ 했던 게 재미있었어.', '나중에 우리 반을 떠올리면 ____ 이(가) 생각날 것 같아.',
 ];
 /** 선생님이 고르는 모습. 값은 서버(service.ts 의 BoardOptions)와 같고, 서버가 주지 않으면 이 값을 쓴다. */
-export const LOOKING = { gift: 'crane', dates: false, look: 'wood', order: 'mixed', decorate: true, length: 500 };
+export const LOOKING = { gift: 'crane', dates: false, look: 'wood', order: 'mixed', decorate: true, length: 500, hand: 'pen' };
 export const GIFTS = { crane: ['종이학 유리병', '마개를 뽑으면 종이학이 날아와 글로 펼쳐져요.'], flower: ['종이꽃 꽃다발', '끈을 풀면 종이꽃이 날아와 글로 펼쳐져요.'], star: ['종이별 밤하늘', '별을 끌어 내리면 종이별이 내려와 글로 펼쳐져요.'], tree: ['종이 장식 트리', '별을 당기면 트리 장식이 종이로 변해 글로 펼쳐져요.'] };
 export const LOOKS = { wood: '나무', blossom: '벚꽃', sea: '바다', night: '밤하늘' };
+/** 글과 종이 이름에 쓰는 글씨체. size 는 손글씨와 비슷한 크기로 보이게 맞춘 배율(style.css 의 --k 와 같다), file 은 저장한 HTML 에 함께 넣는 글꼴과 그 라이선스. */
+const GOTHIC = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+export const HANDS = {
+  pen: { name: '손글씨', family: '"Knol Story Pen", cursive', size: 1, file: 'fonts/pen' }, round: { name: '둥근 글씨', family: `Jua, ${GOTHIC}`, size: .8, file: 'fonts/round' },
+  serif: { name: '바탕 글씨', family: `"Knol Story Serif", ${GOTHIC}`, size: .74, file: 'fonts/serif' }, plain: { name: '반듯한 글씨', family: GOTHIC, size: .74, file: null },
+};
 export const ORDERS = { mixed: '섞어서 (쓴 차례를 알 수 없어요)', oldest: '먼저 쓴 글부터', newest: '나중에 쓴 글부터' };
 export const LENGTHS = [100, 200, 300, 500];
 export const lookOf = board => ({ ...LOOKING, ...board?.options });
+export const handOf = board => HANDS[lookOf(board).hand] ?? HANDS.pen;
+/** 캔버스에 쓰는 글꼴 이름. px 는 손글씨일 때의 크기. */
+export const fontOf = (hand, px) => `${Math.round(px * hand.size)}px ${hand.family}`;
 /** 한국 날짜 'YYYY-MM-DD'. 시각은 어디에도 보이지 않는다. */
 export const dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
 export const dayText = day => { const [year, month, date] = day.split('-').map(Number); return `${year}년 ${month}월 ${date}일`; };

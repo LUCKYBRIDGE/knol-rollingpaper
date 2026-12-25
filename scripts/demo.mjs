@@ -4,20 +4,20 @@
 //   /tree      학생: 크리스마스 트리           /write/tree  장식으로 접히는 글쓰기
 //   /star      학생: 종이별 밤하늘           /write/star    별로 접히는 글쓰기      /guest/star    로그인 없이 보는 밤하늘
 //   /family    가족 롤링페이퍼             /surprise 열린 깜짝 편지(/surprise/later 열리기 전)   /manage 만든 사람의 관리   /member 일반 계정의 목록   /march 3월의 선생님
-//   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… 로 바꿀 수 있다
+//   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… HAND=round(serif, plain) 으로 바꿀 수 있다
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../docs/', import.meta.url)), port = Number(process.env.PORT ?? 8179), count = Number(process.env.NOTES ?? 12);
+const root = fileURLToPath(new URL('../docs/', import.meta.url)), port = Number(process.env.PORT ?? 8179), count = Number(process.env.NOTES ?? 12), HAND = process.env.HAND ?? 'pen';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const WORDS = ['급식 당번 바꿔 줘서 고마워!', '같이 줄넘기 연습해서 즐거웠어', '운동회 때 끝까지 뛰는 모습이 멋있었어.', '발표할 때 제일 먼저 웃어 줘서 용기가 났어.\n나도 다른 친구가 발표할 때 그렇게 해 줄게.', '너는 모르는 문제를 끝까지 설명해 주는 친구야. 네 덕분에 분수가 쉬워졌어!', '네 그림 볼 때마다 기분이 좋아져. 내년에도 많이 그려 줘.', '넘어졌을 때 보건실까지 같이 가 줘서 정말 고마웠어.', '내년에도 같이 축구하자!'];
 const NAMES = ['가온', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', '자람', '차오름', '하늘', '한별'];
 const students = NAMES.map((name, i) => ({ id: `s${i + 1}`, number: i + 1, name }));
 const OPEN = '11111111-1111-4111-8111-111111111111', WRITING = '22222222-2222-4222-8222-222222222222';
 const TOGETHER = '33333333-3333-4333-8333-333333333334', BIRTHDAY = '44444444-4444-4444-8444-444444444440', CLASS = { id: 'class', number: 0, name: '우리 반' };
-const FLOWER = '55555555-5555-4555-8555-555555555552', LOOK = { gift: 'crane', dates: false, look: 'wood', order: 'mixed', decorate: true, length: 500 };
+const FLOWER = '55555555-5555-4555-8555-555555555552', LOOK = { gift: 'crane', dates: false, look: 'wood', order: 'mixed', decorate: true, length: 500, hand: HAND };
 let serial = 0;
 const note = (from, to, body, color, status) => ({ id: `n${(serial += 1)}`, revision: 1, from, to, body, color, status, showDate: null, updatedAt: Date.now() - (serial % 9) * 864e5, stickers: [[0, 11], [], [8, 1, 3], [6], [], [12, 2]][serial % 6] });
 const boards = new Map([
@@ -44,7 +44,7 @@ const full = ({ board, notes, blocked = [] }, teaches) => teaches ? { teaches, s
 const row = ({ board, notes }, teaches) => teaches ? { ...board, notes: notes.length, waiting: notes.filter(n => n.status === 'waiting').length } : { ...board, written: notes.filter(n => n.from === 's1').length, returned: notes.filter(n => n.from === 's1' && n.status === 'returned').length };
 
 // 가족 롤링페이퍼. 서버(server/rolling/papers.ts)와 같은 모양으로 답한다.
-const DAY = 864e5, FAMILY = { gift: 'flower', dates: true, look: 'blossom', order: 'oldest', decorate: true, length: 500 };
+const DAY = 864e5, FAMILY = { gift: 'flower', dates: true, look: 'blossom', order: 'oldest', decorate: true, length: 500, hand: HAND };
 const HOME = [['큰딸', '엄마, 도시락 뚜껑에 써 주던 짧은 편지 덕분에 점심시간이 기다려졌어요. 생신 축하드려요!', 1], ['민준', '할머니랑 만든 만두가 세상에서 제일 맛있어요. 다음 방학에도 같이 만들어요!', 0], ['막내아들', '무뚝뚝해서 말은 못 했지만 늘 고맙습니다.\n올해는 가고 싶다던 바다에 꼭 같이 가요. 제가 운전할게요.', 2], ['며느리', '처음 인사드린 날 손을 꼭 잡아 주셔서 마음이 놓였어요. 오래오래 건강하세요.', 4], ['서연', '할머니 사랑해요', 3], ['이모', '언니, 시장에서 같이 호떡 사 먹던 때가 엊그제 같네. 생일 축하해!', 5]];
 const papers = new Map();
 const paperOf = (serial, title, more, notes = HOME) => { const id = `cccccccc-cccc-4ccc-8ccc-00000000000${serial}`; papers.set(id, { id, manage: 'demo-manage-key-demo-0', link: `demo-family-demo-link${serial}`, title, guidance: '함께한 일 가운데 기억에 남는 일을 하나씩 써 주세요.', opensAt: null, locked: false, options: { ...FAMILY }, createdAt: Date.now(), expiresAt: Date.now() + 100 * DAY, owned: false, keep: null, ...more, notes: notes.map(([by, body, color], i) => ({ id: `dddddddd-dddd-4ddd-8ddd-0000000000${serial}${i}`, by, body, color, stickers: [[11], [], [5, 12], [3], [0, 0, 0], []][i % 6], at: Date.now() - (6 - i) * DAY })) }); };

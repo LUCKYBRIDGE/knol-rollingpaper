@@ -39,10 +39,23 @@
 | `docs/tree.mjs` | 크리스마스 트리, 전구, 선물 상자와 눈 내리는 창. 걸린 장식은 `crane.mjs`가 그린다 |
 | `docs/fold.mjs`, `docs/sound.mjs` | 저장한 글이 종이학, 종이꽃, 종이별, 종이 장식으로 접히는 움직임, 코드로 만든 소리(처음에는 꺼짐) |
 | `docs/vendor/three.mjs` | three.js 0.188.0에서 쓰는 부분만 묶은 파일(MIT, 고지 동봉) |
-| `docs/fonts/` | Pretendard, 놀스토리 손글씨(나눔펜 변환본). 둘 다 SIL OFL, 고지 파일 동봉 |
+| `docs/fonts/` | Pretendard와 고를 수 있는 글씨체. 모두 SIL OFL 1.1이고 고지 파일을 함께 둔다. 아래 표를 본다 |
 | `docs/knol-login.mjs` | 놀 시리즈 공통 로그인창(리듬 산타에서 가져옴) |
 
 로그인과 저장은 `LUCKYBRIDGE/new-knolstory`의 `/api/v1/rolling`이 맡습니다. 계약은 그 저장소의 `docs/architecture/rollingpaper-account.md`에 있습니다. 이 저장소에는 비밀번호, 계정 ID, 학생 글이 없습니다.
+
+## 글씨체
+
+종이마다 글씨체를 고릅니다(`core.mjs`의 `HANDS`). 모두 SIL Open Font License 1.1이라 상업적으로 쓰고 사이트에 넣어 배포할 수 있으며, 글꼴로 만든 이미지와 영상에는 제한이 없습니다. 글꼴 파일만 따로 팔 수는 없습니다.
+
+| 이름 | 원본과 저작권 | 바꾼 것 |
+|---|---|---|
+| 손글씨 `pen.woff2` | [나눔손글씨 펜](https://github.com/google/fonts/tree/main/ofl/nanumpenscript), © 2010 NHN Corporation | WOFF2 변환. 예약된 이름을 쓸 수 없어 `Knol Story Pen`으로 바꿈 |
+| 둥근 글씨 `round.woff2` | [주아](https://github.com/google/fonts/tree/main/ofl/jua), © 2018 The Jua Project Authors | WOFF2 변환. 예약된 이름 없음. 한글 2,367자이고 없는 글자는 Pretendard로 보인다 |
+| 바탕 글씨 `serif.woff2` | [Noto Serif KR](https://github.com/google/fonts/tree/main/ofl/notoserifkr), © Google, Adobe | 한글·라틴·문장부호와 굵기 400만 남기고 `Knol Story Serif`로 바꿈 |
+| 반듯한 글씨 | [Pretendard](https://github.com/orioncactus/pretendard), © 2021 Kil Hyung-jin 외 | 배포본 그대로 |
+
+저장한 HTML에는 고른 글꼴과 그 라이선스 전문을 함께 넣습니다. 반듯한 글씨는 파일이 여러 조각이라 넣지 않고 기기의 고딕으로 보입니다.
 
 ## 실행과 검사
 

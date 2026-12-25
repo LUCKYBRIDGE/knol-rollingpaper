@@ -1,6 +1,7 @@
 // 유리병 연출. 병·코르크·꼬리표·나무 상판·창가 빛을 모두 코드로 만든다(사진과 모델 파일이 없다).
 // 닫힌 병 → 마개가 뽑힘 → 종이학이 날아오름 → 펼쳐져 화면의 글 종이 자리에 내려앉음.
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, DirectionalLight, DoubleSide, Euler, Group, HemisphereLight, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoBlending, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, PointLight, Points, Quaternion, RepeatWrapping, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer } from './vendor/three.mjs';
+import { HANDS, fontOf } from './core.mjs';
 import { arrange, makeBouquet } from './bouquet.mjs';
 import { makeCranes, makeMixed } from './crane.mjs';
 import { EVE, hang, makeTree } from './tree.mjs';
@@ -68,7 +69,7 @@ function cork(random) {
 }
 
 /** 삼끈을 감은 매듭과 이름표. */
-function tie(name, ribbon) {
+function tie(name, ribbon, hand) {
   const group = new Group();
   const twist = texture(canvas(64, 64, (g, w, h) => { g.fillStyle = '#bfa06f'; g.fillRect(0, 0, w, h); for (let i = -2; i < 5; i += 1) { const s = g.createLinearGradient(i * 21, 0, i * 21 + 21, 12); s.addColorStop(0, '#96764a'); s.addColorStop(.5, '#dcc59b'); s.addColorStop(1, '#96764a'); g.fillStyle = s; g.beginPath(); g.moveTo(i * 21, 0); g.lineTo(i * 21 + 21, 0); g.lineTo(i * 21 + 42, h); g.lineTo(i * 21 + 21, h); g.fill(); } }));
   const rope = (length, tone = '#fff') => { const map = twist.clone(); map.repeat.set(length * 9, 1); return new MeshStandardMaterial({ map, bumpMap: map, bumpScale: .7, roughness: .97, color: tone, transparent: true, envMapIntensity: .6 }); };
@@ -86,7 +87,7 @@ function tie(name, ribbon) {
     const r = seeded(7); for (let i = 0; i < 1500; i += 1) { g.strokeStyle = r() < .5 ? `rgba(120,84,44,${r() * .16})` : `rgba(255,248,230,${r() * .3})`; const x = r() * w, y = r() * h, a = r() * TAU; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 16, y + Math.sin(a) * 6); g.stroke(); }
     g.strokeStyle = 'rgba(110,74,38,.5)'; g.lineWidth = 3; g.setLineDash([12, 9]); g.strokeRect(92, 30, w - 126, h - 60); g.setLineDash([]);
     g.fillStyle = '#3a2a1c'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let size = 120; do { size -= 4; g.font = `${size}px "Knol Story Pen", cursive`; } while (size > 40 && g.measureText(name).width > w - 170); g.fillText(name, w / 2 + 28, h / 2 + 4);
+    let size = 120; do { size -= 4; g.font = fontOf(hand, size); } while (size > 40 && g.measureText(name).width > w - 170); g.fillText(name, w / 2 + 28, h / 2 + 4);
     g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(50, h / 2, 13, 0, TAU); g.fill();
     g.globalCompositeOperation = 'source-over'; g.strokeStyle = ribbon; g.lineWidth = 9; g.beginPath(); g.arc(50, h / 2, 19, 0, TAU); g.stroke();
   }));
@@ -172,8 +173,8 @@ function pack(low, size, random) {
  */
 /** gift 가 'star' 이면 방 대신 밤하늘이고, 별자리로 떠 있던 종이별이 내려온다. 'tree' 이면 크리스마스 트리에 걸린 장식이 내려온다. */
 /** gift 가 'flower' 이면 유리병 대신 꽃다발이 서고, 학 대신 종이꽃이 난다. 빛·상판·길·글 종이로 내려앉는 방법은 같다. */
-export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still = false, seed = 1, gift = 'crane', onSlow = () => {}, space = () => null, onSound = () => {}, grips = null, set = {} }) {
-  await document.fonts.load('80px "Knol Story Pen"', name).catch(() => {});
+export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still = false, seed = 1, gift = 'crane', hand = HANDS.pen, onSlow = () => {}, space = () => null, onSound = () => {}, grips = null, set = {} }) {
+  await document.fonts.load(fontOf(hand, 80), name).catch(() => {});
   const renderer = new WebGLRenderer({ canvas: view, antialias: true, alpha: true, powerPreference: 'high-performance' });
   const random = seeded(seed), scene = new Scene(), camera = new PerspectiveCamera(28, 1, .1, 80), count = notes.length;
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.setClearAlpha(0);
@@ -188,7 +189,7 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
   const sun = new DirectionalLight('#fff0d6', 3.1); sun.position.set(-5.2, 7.5, 4.6); sun.target.position.set(0, 1.2, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -3, near: 1, far: 20 }); const fill = new HemisphereLight('#fff7ea', '#c9a37c', .7); scene.add(sun, sun.target, fill);
 
-  const room = new Group(), vessel = new Group(), posy = gift === 'flower', stopper = gift === 'crane' ? cork(random) : null, knots = starry || festive ? null : tie(name, ribbon), layout = posy ? arrange(count, random) : starry ? constellation(count, random) : festive ? hang(count, random) : null, tree = festive && set.jar !== false ? makeTree({ random, places: layout.places }) : null, lamp = festive ? new PointLight('#ffb765', 26, 14, 1.6) : null, night = starry ? makeNight({ time: uniforms.uTime, count, links: layout.links }) : null, bouquet = posy && set.jar !== false ? makeBouquet({ random, count, size: layout.size, knots }) : null; scene.add(room);
+  const room = new Group(), vessel = new Group(), posy = gift === 'flower', stopper = gift === 'crane' ? cork(random) : null, knots = starry || festive ? null : tie(name, ribbon, hand), layout = posy ? arrange(count, random) : starry ? constellation(count, random) : festive ? hang(count, random) : null, tree = festive && set.jar !== false ? makeTree({ random, places: layout.places }) : null, lamp = festive ? new PointLight('#ffb765', 26, 14, 1.6) : null, night = starry ? makeNight({ time: uniforms.uTime, count, links: layout.links }) : null, bouquet = posy && set.jar !== false ? makeBouquet({ random, count, size: layout.size, knots }) : null; scene.add(room);
   if (starry) { room.add(night.land); scene.add(night.lights.mesh); } else if (festive) { if (tree) { vessel.add(tree.group); scene.add(tree.lights.mesh); } lamp.position.set(-1.7, 2.6, 3.4); scene.add(lamp); } else if (posy) { if (bouquet) vessel.add(bouquet.group); } else { stopper.position.y = 2.86; vessel.add(glass(false), knots.group); } if (stopper && set.out) { stopper.position.set(...set.out); stopper.rotation.set(0, .55, Math.PI / 2 - .04); room.add(stopper); } else if (stopper) vessel.add(stopper);
   if (!starry) room.add(table(uniforms, festive ? EVE : WALL)); if (set.jar !== false) room.add(vessel);
   // 글 화면에 지는 학의 그림자만 받는 투명한 면.

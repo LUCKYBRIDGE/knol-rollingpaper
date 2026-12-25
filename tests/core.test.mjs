@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GIFTS, ADVICE, asGiven, dayOf, dayText, lookOf, BLANK, CLASS_PROMPTS, FLAGS, OCCASIONS, PROMPTS, SAMPLE, STICKERS, THEMES, batches, concerns, concernsOf, countsFor, fromLocalInput, label, lengthOf, needCare, phase, pickFriend, pickPrompts, themeOf, toLocalInput } from '../docs/core.mjs';
+import { readFile } from 'node:fs/promises';
+import { GIFTS, HANDS, fontOf, handOf, ADVICE, asGiven, dayOf, dayText, lookOf, BLANK, CLASS_PROMPTS, FLAGS, OCCASIONS, PROMPTS, SAMPLE, STICKERS, THEMES, batches, concerns, concernsOf, countsFor, fromLocalInput, label, lengthOf, needCare, phase, pickFriend, pickPrompts, themeOf, toLocalInput } from '../docs/core.mjs';
 
 const people = [1, 2, 3, 4, 5].map(number => ({ id: `p${number}`, number, name: '' }));
 test('글자 수는 서버와 같이 글자 단위로 센다', () => { assert.equal(lengthOf('  가🙂 '), 2); });
@@ -56,4 +57,15 @@ test('받는 학생에게는 고른 차례와 보이기로 한 날짜만 간다'
   assert.deepEqual(see(undefined), [['a', undefined], ['b', undefined], ['c', '2026-12-25']]);
   assert.deepEqual(see({ order: 'oldest', dates: true }), [['c', '2026-12-25'], ['b', '2026-12-26'], ['a', undefined]]); assert.deepEqual(see({ order: 'newest' }).map(([id]) => id), ['a', 'b', 'c']);
   assert.equal(lookOf({}).gift, 'crane'); assert.deepEqual(Object.keys(GIFTS), ['crane', 'flower', 'star', 'tree']); assert.equal(lookOf({ options: { gift: 'flower' } }).length, 500);
+});
+
+test('글씨체는 파일, 라이선스, 화면의 배율이 서로 맞고 모르는 값은 손글씨로 읽는다', async () => {
+  const css = await readFile(new URL('../docs/style.css', import.meta.url), 'utf8');
+  for (const [key, { size, file }] of Object.entries(HANDS)) {
+    assert.match(css, new RegExp(`\\[data-hand=${key}\\]\\{[^}]*--k:${String(size).replace(/^0/, '')}\\}`));
+    if (!file) continue;
+    assert.ok(css.includes(`url(${file}.woff2)`));
+    const license = await readFile(new URL(`../docs/${file}-OFL.txt`, import.meta.url), 'utf8'); assert.match(license, /Copyright/); assert.match(license, /SIL Open Font License, Version 1\.1|SIL Open Font License,\nVersion 1\.1/);
+  }
+  assert.equal(handOf({}), HANDS.pen); assert.equal(handOf({ options: { hand: 'nope' } }), HANDS.pen); assert.match(fontOf(HANDS.round, 50), /^40px Jua/);
 });

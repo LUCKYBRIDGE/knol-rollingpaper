@@ -1,9 +1,9 @@
 import { call, setPerson, storyOrigin } from './api.mjs';
 import { art, artOf, ribbonOf } from './art.mjs';
-import { PAPERS, PATTERN, TALES, button, calm, gift, h, letters, main, paper, playing, scroll, show, signed, sticker, taleOf } from './scene.mjs';
+import { PAPERS, PATTERN, TALES, button, calm, dress, gift, h, letters, main, paper, playing, scroll, show, signed, sticker, taleOf } from './scene.mjs';
 import { openLogin } from './knol-login.mjs';
 import { makeFamily, place } from './family.mjs';
-import { ADVICE, COLORS, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, pickFriend, pickPrompts, themeOf, toLocalInput } from './core.mjs';
+import { ADVICE, COLORS, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, pickFriend, pickPrompts, themeOf, toLocalInput } from './core.mjs';
 
 const notice = document.getElementById('notice'), account = document.getElementById('account');
 let me = null, member = null, shown = null, turn = 0;
@@ -11,6 +11,9 @@ let me = null, member = null, shown = null, turn = 0;
 let roster = null;
 /** 선생님 화면에서만 쓰는 보기 상태. 교실 TV 에 띄울 수 있어 쓴 사람은 늘 가린 채로 시작한다. */
 const look = { tab: 'now', student: null, writers: false };
+
+/** 지금 보는 롤링페이퍼. 글씨체도 여기서 함께 바뀐다. */
+function setShown(data) { shown = data; dress(data?.board); }
 
 let quiet = 0;
 const say = text => { clearTimeout(quiet); notice.textContent = text; if (text) quiet = setTimeout(() => { notice.textContent = ''; }, 7000); };
@@ -69,7 +72,7 @@ async function route() {
   if (place() && (place().kind !== 'own' || me || member)) return family.open();
   if (!me) return start();
   const mine = ++turn, id = boardId();
-  if (shown?.board.id !== id) { shown = null; Object.assign(look, { tab: 'now', student: null, writers: false }); show(h('p', { className: 'loading' }, '여는 중이에요.')); }
+  if (shown?.board.id !== id) { setShown(null); Object.assign(look, { tab: 'now', student: null, writers: false }); show(h('p', { className: 'loading' }, '여는 중이에요.')); }
   try {
     // 가족 롤링페이퍼를 아직 모르는 서버에서도 우리 반 목록은 그대로 열린다.
     const [data, papers] = await Promise.all([call(id ? `/boards/${id}` : '/boards'), !id && me.role === 'teacher' ? call('/papers').catch(() => null) : null]);
@@ -85,7 +88,7 @@ async function visit() {
 }
 /** 반 전체가 하나인 종이는 공개되면 로그인 없이 온 사람도 같은 연출로 열어 본다. 한 사람에게 온 글은 링크로 볼 수 없다. */
 function guestBoard(data, unroll = false) {
-  shown = { ...data, guest: true, students: data.students.map(student => ({ ...student, note: sent.get(student.id) ?? null })) }; account.hidden = true;
+  setShown({ ...data, guest: true, students: data.students.map(student => ({ ...student, note: sent.get(student.id) ?? null })) }); account.hidden = true;
   const { board, students, received } = shown, whole = label(students[0] ?? { number: 0, name: '우리 반' }), token = sentFor, has = board.open && received?.length > 0;
   const scene = again => gift({ id: token, board, title: board.title, who: whole, received, exit: null, seen: () => remember(token), after: unroll => guestBoard(data, unroll) }, again);
   if (has && !opened(token)) return scene();
@@ -95,7 +98,7 @@ function guestBoard(data, unroll = false) {
     !closed && h('ul', { className: 'friends' }, students.map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', disabled: !!student.note, onclick: () => write(null, student, null, false) }, h('strong', {}, label(student)), student.note && h('span', { className: 'peek' }, student.note.body), h('span', { className: 'state' }, student.note ? '보냈어요' : '글 쓰기'))))),
     has && letters(whole, received, unroll, board));
 }
-function drawBoard(data) { shown = data; if (data.teaches) teacherBoard(data); else studentBoard(data); }
+function drawBoard(data) { setShown(data); if (data.teaches) teacherBoard(data); else studentBoard(data); }
 /** 바뀐 결과를 받아 그린다. 그 사이 다른 화면으로 갔으면 그리지 않는다. */
 async function change(id, action, body, to) {
   if (shown?.family) return family.change(shown.token, to.slot, action, body);
@@ -121,7 +124,7 @@ function welcome(member) {
 
 // ── 목록 ─────────────────────────────
 function drawHome({ boards, teaches, className, students }, papers = null) {
-  shown = null; roster = students ?? null;
+  setShown(null); roster = students ?? null;
   const detail = board => {
     if (teaches) return board.waiting ? h('span', { className: 'todo' }, `확인할 글 ${board.waiting}개`) : h('span', { className: 'small' }, `모인 글 ${board.notes}개`);
     if (board.open) return h('span', { className: 'todo' }, '펼쳐 보기');
@@ -148,6 +151,7 @@ function settings(board, kin = null) {
   const select = (id, name, list, value) => { const box = h('select', { id }, list.map(([key, text]) => h('option', { value: key, selected: key === value }, text))); return { box, row: h('div', {}, h('label', { htmlFor: id }, name), box) }; };
   const order = select('f-order', '글을 놓는 차례', Object.entries(ORDERS), style.order), length = select('f-length', '한 글의 길이', LENGTHS.map(size => [size, `${size}자까지`]), style.length);
   let rod = style.look; const looks = h('fieldset', { className: 'looks' }, h('legend', {}, '글을 붙이는 족자'), Object.entries(LOOKS).map(([key, name]) => h('label', { className: `look-${key}` }, h('input', { type: 'radio', name: 'look', value: key, checked: key === rod, onchange: () => { rod = key; } }), h('i', { 'aria-hidden': 'true' }), h('span', {}, name))));
+  let hand = style.hand; const hands = h('fieldset', { className: 'looks hands' }, h('legend', {}, '글씨체'), Object.entries(HANDS).map(([key, { name }]) => h('label', { 'data-hand': key }, h('input', { type: 'radio', name: 'hand', value: key, checked: key === hand, onchange: () => { hand = key; } }), h('b', { 'aria-hidden': 'true' }, '고마워'), h('span', {}, name))));
   const who = h('fieldset', { className: 'who', hidden: true }, h('legend', {}, '누가 받나요?'), (roster ?? []).map(student => h('label', {}, h('input', { type: 'checkbox', onchange: event => { if (event.target.checked) targets.add(student.id); else targets.delete(student.id); } }), h('span', {}, label(student)))));
   const kinds = h('fieldset', { className: 'kinds' }, h('legend', {}, '어떻게 쓸까요?'), Object.entries(KINDS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'kind', value: key, checked: key === kind, onchange: () => pickKind(key) }), h('b', {}, name), h('span', { className: 'small' }, text))));
   function pickKind(key) { kind = key; kinds.querySelector(`[value=${key}]`).checked = true; who.hidden = key !== 'some'; }
@@ -156,7 +160,7 @@ function settings(board, kin = null) {
     if (!title.value.trim()) { error.textContent = '제목을 써 주세요.'; title.focus(); return; }
     if (choose && kind === 'some' && !targets.size) { error.textContent = '받을 학생을 한 명 이상 골라 주세요.'; return; }
     save.disabled = true; error.textContent = '';
-    const input = { title: title.value, guidance: guidance.value, opensAt: fromLocalInput(opens.value), ...(able ? { ...(kin ? {} : { auto: auto.input.checked, named: named.input.checked, guest: guest.input.checked }), options: { gift: gifts.value, dates: dates.input.checked, look: rod, order: order.box.value, decorate: decorate.input.checked, length: Number(length.box.value) } } : {}) };
+    const input = { title: title.value, guidance: guidance.value, opensAt: fromLocalInput(opens.value), ...(able ? { ...(kin ? {} : { auto: auto.input.checked, named: named.input.checked, guest: guest.input.checked }), options: { gift: gifts.value, dates: dates.input.checked, look: rod, hand, order: order.box.value, decorate: decorate.input.checked, length: Number(length.box.value) } } : {}) };
     try {
       if (kin) { const done = await kin.save(id, input); box.close(); say(done); return; }
       if (board) await change(id, '/update', input); else { await call('/boards', { id, ...input, ...(choose ? { kind, targets: kind === 'some' ? [...targets] : [] } : {}) }); location.hash = `#/b/${id}`; }
@@ -165,7 +169,7 @@ function settings(board, kin = null) {
   } }, h('div', { className: 'starters', role: 'group', 'aria-label': '어떤 날인가요' }, h('p', {}, '어떤 날인가요? 고르면 제목과 안내를 채워 드려요.'), (kin ? FAMILY_OCCASIONS : OCCASIONS.filter(day => choose || day.kind === 'each')).map(day => h('button', { type: 'button', onclick: () => { title.value = day.title; guidance.value = day.guidance; if (choose) pickKind(day.kind); } }, day.name))),
   choose && kinds, choose && who, h('label', { htmlFor: 'f-title' }, '제목'), title, h('label', { htmlFor: 'f-guide' }, kin ? '함께 쓰는 사람에게 보일 안내 (선택)' : '학생에게 보일 안내 (선택)'), guidance,
   h('label', { htmlFor: 'f-open' }, kin ? '깜짝 편지로 열 날과 시각 (선택)' : '공개할 날과 시각 (선택)'), opens, h('p', { className: 'small' }, kin ? '정하면 그때까지 가족에게 글이 보이지 않고, 그날 연출과 함께 열려요. 비워 두면 쓰는 대로 모두가 봐요.' : '그때까지 학생은 받은 글을 볼 수 없어요. 비워 두면 선생님이 직접 열어요.'),
-  able && gifts.row, able && h('div', { className: 'switches' }, kin ? dates.row : [auto.row, named.row, dates.row, guest.row]),
+  able && gifts.row, able && hands, able && h('div', { className: 'switches' }, kin ? dates.row : [auto.row, named.row, dates.row, guest.row]),
   able && h('details', { className: 'how more' }, h('summary', {}, '더 꾸미기: 족자, 차례, 길이, 스티커'), looks, order.row, length.row, h('div', { className: 'switches' }, decorate.row)),
   error, h('div', { className: 'actions' }, button('취소', () => box.close()), save));
   const box = dialog(kin ? kin.name : board ? '롤링페이퍼 설정' : '새 롤링페이퍼', form); title.focus();
@@ -397,7 +401,7 @@ function save({ board, who = '', received = [], link = '', early = false }) {
   if (link) { box.querySelector('.first .primary').focus({ preventScroll: true }); box.scrollTop = 0; }
   box.addEventListener('close', () => { signal.stopped = true; urls.forEach(url => URL.revokeObjectURL(url)); });
 }
-const family = makeFamily({ act, ask, dialog, say, save, settings, write, login, start, broken, message: messageOf, shown: value => { shown = value; }, account: on => { account.hidden = !on; }, turn: () => { const mine = ++turn; return () => mine === turn; } });
+const family = makeFamily({ act, ask, dialog, say, save, settings, write, login, start, broken, message: messageOf, shown: setShown, account: on => { account.hidden = !on; }, turn: () => { const mine = ++turn; return () => mine === turn; } });
 
 account.addEventListener('click', () => login(() => location.reload()));
 // 뒤로 가면 대화상자도 닫는다. 저장하지 않은 글이 있을 때만 남겨 둔다.

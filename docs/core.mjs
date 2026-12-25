@@ -234,4 +234,7 @@ const MESSAGES = {
   ROLLING_OFF: '롤링페이퍼를 준비하고 있어요. 조금 뒤에 다시 와 주세요.',
 };
 export const messageOf = error => MESSAGES[error?.code] ?? '하지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+/** 학생이 다른 기기에서 로그인해 이 기기가 로그아웃됐으면 서버가 그 시각을 준다. 이미 닫은 안내면 0. */
+export const replacedAt = (session, seen = 0) => session?.signedIn === false && Number.isSafeInteger(session.replacedAt) && session.replacedAt > seen ? session.replacedAt : 0;
+export const ELSEWHERE = '다른 기기에서 로그인해서 여기서는 로그아웃됐어요.';
 export const needsLogin = error => error?.code === 'SESSION_REQUIRED' || error?.code === 'PERSON_CHANGED';

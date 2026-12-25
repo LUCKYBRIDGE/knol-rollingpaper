@@ -3,7 +3,7 @@ import { art, artOf, ribbonOf } from './art.mjs';
 import { PAPERS, PATTERN, TALES, button, calm, dress, gift, h, letters, main, paper, playing, scroll, show, signed, sticker, taleOf } from './scene.mjs';
 import { openLogin } from './knol-login.mjs';
 import { makeFamily, place } from './family.mjs';
-import { ADVICE, COLORS, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, pickFriend, pickPrompts, themeOf, toLocalInput } from './core.mjs';
+import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
 
 const notice = document.getElementById('notice'), account = document.getElementById('account');
 let me = null, member = null, shown = null, turn = 0;
@@ -57,7 +57,7 @@ async function start() {
     account.setAttribute('aria-label', `${account.textContent} 계정`);
     if (place()?.kind === 'own' && (me ?? member)) return family.open();
     if (member) return family.home();
-    if (!me) return welcome(session.member === true);
+    if (!me) return welcome(session.member === true, elsewhere(session));
     await route();
   } catch (error) { if (mine === turn) broken(error, start); }
 }
@@ -110,8 +110,22 @@ async function change(id, action, body, to) {
 
 const SAMPLES = [['내가 넘어졌을 때 보건실까지 같이 가 줘서 고마워.', 1, [0, 12]], ['너는 모르는 걸 끝까지 설명해 주는 친구야!', 0], ['같이 줄넘기 연습해서 즐거웠어', 3, [2, 14]], ['네 그림 볼 때마다 기분이 좋아져.', 4], ['내년에도 같이 축구하자!', 2], ['발표할 때 웃어 줘서 용기가 났어.', 5, [8]]];
 const STEPS = [['sheets', '종이에 써요', '친구가 한 일을 떠올리며 써요. 친구에게는 누가 썼는지 보이지 않아요.'], ['crane', '종이학, 종이꽃, 종이별이 돼요', '선생님이 확인한 글은 유리병과 꽃다발에 담기거나, 밤하늘의 별이나 트리 장식이 돼요.'], ['sealed', '약속한 날 열어요', '접힌 종이가 날아와 한 장의 롤링페이퍼로 펼쳐져요.']];
-function welcome(member) {
-  show(h('section', { className: 'hero' }, h('div', { className: 'pitch' }, h('h1', {}, '우리 반이 함께 쓰는', h('br'), '마음 한 장'),
+/** 다른 기기에서 로그인해 로그아웃됐다는 안내. 닫으면 같은 일로는 다시 보이지 않는다. */
+const SEEN = 'rolling-signed-out-seen';
+let closedAt = 0;
+function elsewhere(session) {
+  try { closedAt = Math.max(closedAt, Number(localStorage.getItem(SEEN)) || 0); } catch { /* 이번에만 기억한다. */ }
+  const at = replacedAt(session, closedAt); if (!at) return null;
+  say('');
+  const bar = h('section', { className: 'elsewhere', role: 'status' }, h('p', {}, h('b', {}, ELSEWHERE), ' 내가 로그인한 게 아니면 선생님께 알려 주세요.'),
+    h('div', { className: 'actions' }, button('다시 로그인', () => login(start), 'dark'), h('button', { type: 'button', className: 'btn', 'aria-label': '로그아웃 안내 닫기', onclick: () => {
+      closedAt = at; try { localStorage.setItem(SEEN, String(at)); } catch { /* 이번에만 기억한다. */ }
+      bar.remove(); main.focus({ preventScroll: true });
+    } }, '닫기')));
+  return bar;
+}
+function welcome(member, notice = null) {
+  show(notice, h('section', { className: 'hero' }, h('div', { className: 'pitch' }, h('h1', {}, '우리 반이 함께 쓰는', h('br'), '마음 한 장'),
     h('p', { className: 'lead' }, '고마웠던 일, 친구가 잘하는 것. 직접 말하기 쑥스러웠던 말을 종이에 모아 한꺼번에 전해요.'),
     member && h('p', { className: 'tip' }, '지금은 일반 계정이에요. 롤링페이퍼는 선생님과 학급 학생만 쓸 수 있어요.'),
     h('div', { className: 'actions start' }, button(member ? '선생님 등록하기' : '놀퀴즈 아이디로 로그인', () => login(start), 'dark big')),
@@ -298,8 +312,13 @@ function write(id, to, note, teaches) {
   const count = () => { const size = lengthOf(area.value); left.textContent = `${size} / ${most}`; left.classList.toggle('over', size > most); };
   const fail = problem => {
     error.replaceChildren(messageOf(problem));
+    // 작은 화면에서는 안내가 창 아래에 있어, 저장을 누른 사람이 볼 수 있게 옮긴다.
+    requestAnimationFrame(() => error.scrollIntoView({ block: 'center' }));
     // 쓰던 글을 둔 채 다시 로그인한다. 다른 사람이 들어오면 글을 버리고 처음부터 연다.
-    if (needsLogin(problem)) error.append(' ', button('다시 로그인', () => login(async () => {
+    if (!needsLogin(problem)) return;
+    const reason = error.firstChild;
+    if (problem.code === 'SESSION_REQUIRED') void call('/session').then(session => { if (replacedAt(session) && reason.isConnected) reason.data = `${ELSEWHERE} 쓰던 글은 그대로 있어요. 다시 로그인하면 이어서 저장할 수 있어요.`; }).catch(() => {});
+    error.append(' ', button('다시 로그인', () => login(async () => {
       try { const session = await call('/session'); if (session.signedIn && session.personId === me.personId) error.textContent = '다시 로그인했어요. 저장을 눌러 주세요.'; else location.reload(); } catch (again) { error.textContent = messageOf(again); }
     })));
   };

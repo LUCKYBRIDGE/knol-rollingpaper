@@ -75,6 +75,9 @@ details summary{align-content:center;min-height:44px;cursor:pointer;font-weight:
 @media(max-width:359px){.topbar nav{gap:0}.topbar nav>*{padding:0 9px}.brand{gap:7px;font-size:17px}}
 @media(min-aspect-ratio:115/100){.with-jar .gift{align-items:flex-start;text-align:left;justify-content:center;max-width:42%;min-height:calc(100dvh - 260px)}.with-jar .gift .stage{display:none}}.gift .art{width:min(520px,88vw);border-radius:24px;box-shadow:var(--lift)}.gift .actions{justify-content:center}.with-jar .gift .actions .btn{margin:10px 0 0}.gift .btn{margin-top:10px}
 
+/* 다른 기기에서 로그인해 로그아웃됐다는 안내 */
+.elsewhere{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-bottom:18px;padding:12px 18px;border-radius:18px;background:#fff3c9;box-shadow:var(--lift);word-break:keep-all}.elsewhere p{flex:1 1 280px}.elsewhere .actions{margin:0}
+
 /* 소개 */
 .hero{display:grid;align-items:center;min-height:min(560px,70vh);background:#e8dcc6 url(art/hero.webp) 100% 50%/cover;border-radius:32px;padding:0 clamp(20px,5vw,64px);box-shadow:var(--lift)}
 .pitch{display:grid;gap:18px;justify-items:start;padding:44px 0;max-width:min(480px,52%)}.pitch h1{font-size:clamp(34px,4.7vw,56px);line-height:1.18}.pitch .btn{margin-top:6px}

@@ -1,6 +1,6 @@
 // 화면 없이 확인할 수 있는 규칙 모음 (tests/core.test.mjs).
 export const BODY_MAX = 500;
-export const COLORS = ['노랑', '분홍', '하늘', '연두', '보라', '살구'];
+export const COLORS = ['노랑 줄공책', '분홍 하트', '하늘 구름', '연두 잎사귀', '보라 별', '살구 모눈'];
 /** 글감 도우미: 구체적인 행동을 떠올리게 하는 첫 문장. */
 export const STARTERS = ['고마웠던 일이 있어. ', '네가 잘하는 건 ', '같이 해서 즐거웠던 건 ', '너를 보면서 배운 건 ', '앞으로 같이 하고 싶은 건 '];
 export const STATUS = { waiting: '선생님 확인 전', approved: '선생님 확인 완료', returned: '다시 써 주세요' };

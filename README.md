@@ -16,6 +16,8 @@
 | `docs/app.mjs` | 화면과 동작 |
 | `docs/core.mjs` | 화면 없이 검사하는 규칙 |
 | `docs/api.mjs` | 놀스토리 서버 호출 |
+| `docs/art.mjs`, `docs/art/` | 코드로 그린 그림(SVG)과 종이 무늬 |
+| `docs/fonts/` | Pretendard, 놀스토리 손글씨(나눔펜 변환본). 둘 다 SIL OFL, 고지 파일 동봉 |
 | `docs/knol-login.mjs` | 놀 시리즈 공통 로그인창(리듬 산타에서 가져옴) |
 
 로그인과 저장은 `LUCKYBRIDGE/new-knolstory`의 `/api/v1/rolling`이 맡습니다. 계약은 그 저장소의 `docs/architecture/rollingpaper-account.md`에 있습니다. 이 저장소에는 비밀번호, 계정 ID, 학생 글이 없습니다.

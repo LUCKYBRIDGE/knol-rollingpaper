@@ -1,6 +1,7 @@
 import { call, setPerson, storyOrigin } from './api.mjs';
+import { art, ribbonOf } from './art.mjs';
 import { openLogin } from './knol-login.mjs';
-import { BODY_MAX, COLORS, STARTERS, STATUS, batches, countsFor, fromLocalInput, label, lengthOf, messageOf, needCare, needsLogin, phase, pickFriend, toLocalInput } from './core.mjs';
+import { BODY_MAX, COLORS, FEW, STARTERS, STATUS, batches, countsFor, fromLocalInput, label, lengthOf, messageOf, needCare, needsLogin, phase, pickFriend, toLocalInput } from './core.mjs';
 
 const main = document.getElementById('main'), notice = document.getElementById('notice'), account = document.getElementById('account');
 let me = null, shown = null, turn = 0;
@@ -68,7 +69,7 @@ async function start() {
 }
 function broken(error, again) {
   if (needsLogin(error)) { say(messageOf(error)); return start(); }
-  show(h('section', { className: 'card center' }, h('h1', {}, '열지 못했어요'), h('p', {}, messageOf(error)), button('다시 열기', () => again(), 'primary'), h('a', { href: '#/' }, '처음으로')));
+  show(h('section', { className: 'blank' }, art('plane'), h('h1', {}, '열지 못했어요'), h('p', {}, messageOf(error)), button('다시 열기', () => again(), 'primary'), h('a', { href: '#/' }, '처음으로')));
 }
 const boardId = () => /^#\/b\/([a-f0-9-]{36})$/.exec(location.hash)?.[1] ?? null;
 async function route() {
@@ -89,23 +90,30 @@ async function change(id, action, body) {
   return data;
 }
 
+const SAMPLES = [['내가 넘어졌을 때 보건실까지 같이 가 줘서 고마워.', 1], ['너는 모르는 걸 끝까지 설명해 주는 친구야!', 0], ['같이 줄넘기 연습해서 즐거웠어', 3], ['네 그림 볼 때마다 기분이 좋아져.', 4], ['내년에도 같이 축구하자!', 2], ['발표할 때 웃어 줘서 용기가 났어.', 5]];
+const STEPS = [['blank', '선생님이 펼쳐요', '한 번 만들면 우리 반 모두의 종이가 생겨요.'], ['writing', '친구에게 써요', '친구에게는 누가 썼는지 보이지 않아요.'], ['tied', '약속한 날 열어요', '선생님이 확인한 글이 한 장에 모여 있어요.']];
 function welcome(member) {
-  show(h('section', { className: 'welcome' }, h('div', {}, h('h1', {}, '우리 반이 함께 쓰는', h('br'), '마음 한 장'),
-    h('p', { className: 'lead' }, '친구마다 한 장씩, 고마웠던 일을 적어 주세요. 선생님이 확인한 글이 약속한 날에 열려요.'),
+  show(h('section', { className: 'hero' }, h('div', { className: 'pitch' }, h('h1', {}, '우리 반이 함께 쓰는', h('br'), '마음 한 장'),
+    h('p', { className: 'lead' }, '고마웠던 일, 친구가 잘하는 것. 직접 말하기 쑥스러웠던 말을 종이에 모아 한꺼번에 전해요.'),
     member && h('p', { className: 'tip' }, '지금은 일반 계정이에요. 롤링페이퍼는 선생님과 학급 학생만 쓸 수 있어요.'),
-    button(member ? '선생님 등록하기' : '놀퀴즈 아이디로 로그인', () => login(start), 'primary big'),
+    button(member ? '선생님 등록하기' : '놀퀴즈 아이디로 로그인', () => login(start), 'dark big'),
     h('p', { className: 'small' }, '학생은 선생님이 알려 준 학급 코드, 번호, 비밀번호로 들어와요.')),
-  h('div', { className: 'sample', 'aria-hidden': 'true' }, [['내가 넘어졌을 때 보건실까지 같이 가 줘서 고마워.', 0], ['너는 모르는 걸 끝까지 설명해 주는 친구야.', 2], ['같이 줄넘기 연습해서 즐거웠어!', 1]].map(([text, color]) => h('div', { className: `note c${color}` }, text)))));
+  h('div', { className: 'demo', 'aria-hidden': 'true' }, scroll('하늘이에게', SAMPLES.map(([body, color]) => paper({ body, color }))))),
+  h('ol', { className: 'steps' }, STEPS.map(([picture, title, text]) => h('li', {}, art(picture), h('h2', {}, title), h('p', {}, text)))));
 }
 
 // ── 목록 ─────────────────────────────
 function drawHome({ boards, teaches, className }) {
   shown = null;
-  show(h('div', { className: 'head' }, h('div', {}, h('p', { className: 'small' }, className), h('h1', {}, '우리 반 롤링페이퍼')), teaches && button('새 롤링페이퍼', () => settings(null), 'primary')),
-    boards.length ? h('ul', { className: 'boards' }, boards.map(board => h('li', {}, h('a', { className: 'card', href: `#/b/${board.id}` },
-      h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('strong', {}, board.title),
-      h('span', { className: 'small' }, teaches ? `글 ${board.notes}개${board.waiting ? ` · 확인할 글 ${board.waiting}개` : ''}` : board.open ? '받은 글 보기' : `내가 쓴 글 ${board.written}개${board.returned ? ` · 다시 쓸 글 ${board.returned}개` : ''}`)))))
-      : h('section', { className: 'card center' }, h('h2', {}, '아직 롤링페이퍼가 없어요'), h('p', {}, teaches ? '하나를 만들면 우리 반 학생 모두의 종이가 한 번에 생겨요.' : '선생님이 만들면 여기에 나타나요.')));
+  const detail = board => {
+    if (teaches) return board.waiting ? h('span', { className: 'todo' }, `확인할 글 ${board.waiting}개`) : h('span', { className: 'small' }, `모인 글 ${board.notes}개`);
+    if (board.open) return h('span', { className: 'todo' }, '펼쳐 보기');
+    return board.returned ? h('span', { className: 'todo' }, `다시 쓸 글 ${board.returned}개`) : h('span', { className: 'small' }, `내가 쓴 글 ${board.written}개`);
+  };
+  show(h('div', { className: 'head' }, h('div', {}, h('p', { className: 'small' }, className), h('h1', {}, '우리 반 롤링페이퍼')), teaches && boards.length > 0 && button('새 롤링페이퍼', () => settings(null), 'primary')),
+    boards.length ? h('ul', { className: 'boards' }, boards.map(board => h('li', {}, h('a', { href: `#/b/${board.id}` },
+      art(board.open ? 'tied' : 'writing', ribbonOf(board.id)), h('span', { className: 'info' }, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('strong', {}, board.title), detail(board))))))
+      : h('section', { className: 'blank' }, art('blank'), h('h2', {}, '아직 롤링페이퍼가 없어요'), h('p', {}, teaches ? '하나를 만들면 우리 반 학생 모두의 종이가 한 번에 생겨요.' : '선생님이 만들면 여기에 나타나요.'), teaches && button('새 롤링페이퍼', () => settings(null), 'primary big')));
 }
 function settings(board) {
   const title = h('input', { id: 'f-title', maxLength: 40, required: true, value: board?.title ?? '', placeholder: '예: 5학년 1반, 고마웠어' });
@@ -129,6 +137,8 @@ function settings(board) {
 
 const back = () => h('a', { className: 'back', href: '#/' }, '← 목록');
 const paper = (note, ...extra) => h('article', { className: `note c${note.color}` }, h('p', { className: 'words' }, note.body), ...extra);
+/** 위아래가 말린 긴 종이. 소개, 받은 글, 인쇄가 같은 모양을 쓴다. */
+const scroll = (title, notes, className = '') => h('div', { className: `scroll ${className}` }, h('div', { className: 'rod' }), h('div', { className: 'sheet' }, h('div', { className: 'inside' }, h('p', { className: 'to' }, title), h('div', { className: 'notes wall' }, notes))), h('div', { className: 'rod' }));
 
 // ── 선생님 ─────────────────────────────
 function teacherBoard(data) {
@@ -140,22 +150,25 @@ function teacherBoard(data) {
     say(skipped ? `그 사이 학생이 고친 글 ${skipped}개는 그대로 두었어요. 다시 읽어 주세요.` : status === 'approved' ? '확인했어요.' : '학생에게 돌려보냈어요.');
   };
   const writer = note => note.from === null ? '선생님이 씀' : look.writers ? `${nameOf.get(note.from) ?? '알 수 없음'} 씀` : null;
-  const card = note => paper(note, h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, writer(note) && ` · ${writer(note)}`, note.status !== 'approved' && ` · ${note.status === 'returned' ? '돌려보냄' : '확인 전'}`),
-    note.from !== null && h('div', { className: 'actions' }, note.status !== 'returned' && act(board.open ? '숨기기' : '돌려보내기', () => review('returned', [note])), note.status !== 'approved' && act('확인', () => review('approved', [note]), 'primary')));
+  const card = note => h('article', { className: 'review' }, h('div', { className: `note c${note.color}` }, h('p', { className: 'words' }, note.body)), h('footer', {}, h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, writer(note) && ` · ${writer(note)}`, note.status !== 'approved' && ` · ${note.status === 'returned' ? '돌려보냄' : '확인 전'}`),
+    note.from !== null && h('div', { className: 'actions' }, note.status !== 'returned' && act(board.open ? '숨기기' : '돌려보내기', () => review('returned', [note])), note.status !== 'approved' && act('확인', () => review('approved', [note]), 'primary'))));
   const tab = (key, text) => h('button', { type: 'button', className: 'tab', 'aria-pressed': String(look.tab === key), onclick: () => { look.tab = key; look.student = null; redraw(); } }, text);
   const writers = h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: look.writers, onchange: event => { look.writers = event.target.checked; redraw(); } }), '쓴 사람 보기');
   const chosen = counts.find(student => student.id === look.student);
   let body;
   if (look.tab === 'check') body = waiting.length ? [h('div', { className: 'bar' }, h('p', {}, '읽고 확인한 글만 공개돼요.'), act(`${waiting.length}개 모두 확인`, () => review('approved', waiting), 'primary')), h('div', { className: 'notes' }, waiting.map(card))]
-    : [h('p', { className: 'empty' }, notes.length ? '확인할 글을 모두 읽었어요.' : '아직 학생이 쓴 글이 없어요.')];
+    : [h('div', { className: 'blank' }, art(notes.length ? 'writing' : 'blank'), h('p', {}, notes.length ? '확인할 글을 모두 읽었어요.' : '아직 학생이 쓴 글이 없어요. 학생이 로그인하면 바로 쓸 수 있어요.'))];
   else if (chosen) {
     const got = notes.filter(note => note.to === chosen.id), own = got.find(note => note.from === null);
     body = [h('div', { className: 'bar' }, h('h2', {}, `${label(chosen)}의 종이`), h('div', { className: 'actions' }, button('학생 목록', () => { look.student = null; redraw(); }), button('이 종이 인쇄', () => printPapers(data, [chosen])), button(own ? '내 글 고치기' : '선생님도 쓰기', () => write(id, chosen, own ?? null, true), 'primary'))),
-      got.length ? h('div', { className: 'notes' }, got.map(card)) : h('p', { className: 'empty' }, '아직 받은 글이 없어요.')];
+      got.length ? h('div', { className: 'notes' }, got.map(card)) : h('div', { className: 'blank' }, art('blank'), h('p', {}, '아직 받은 글이 없어요. 선생님이 먼저 한마디 써 주세요.'))];
   } else {
-    const care = needCare(counts);
-    body = [care.length > 0 && h('p', { className: 'tip' }, h('b', {}, '글이 적은 학생'), ` ${care.map(student => `${label(student)}(${student.received})`).join(', ')}`, h('br'), '이 안내는 선생님에게만 보여요.'),
-      h('ul', { className: 'people' }, counts.map(student => h('li', {}, h('button', { type: 'button', className: 'card', onclick: () => { look.student = student.id; redraw(); } }, h('strong', {}, label(student)), h('span', { className: 'small' }, `받은 글 ${student.received} · 쓴 글 ${student.written}`)))))];
+    const care = needCare(counts), rest = counts.filter(student => !care.includes(student));
+    const person = student => h('li', {}, h('button', { type: 'button', className: 'person', onclick: () => { look.student = student.id; redraw(); } }, h('strong', {}, label(student)),
+      h('span', { className: 'chips', 'aria-hidden': 'true' }, notes.filter(note => note.to === student.id && note.status !== 'returned').slice(0, 24).map(note => h('i', { className: `c${note.color}` }))),
+      h('span', { className: 'small' }, `받은 글 ${student.received} · 쓴 글 ${student.written}`)));
+    body = [care.length > 0 && h('section', { className: 'care' }, h('h2', {}, `글이 적은 학생 ${care.length}명`), h('p', { className: 'small' }, `받은 글이 ${FEW}개보다 적어요. 이 안내는 선생님에게만 보여요.`), h('ul', { className: 'people' }, care.map(person))),
+      rest.length > 0 && h('section', {}, care.length > 0 && h('h2', {}, '다른 학생'), h('ul', { className: 'people' }, rest.map(person)))];
   }
   show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance)),
     h('div', { className: 'actions' }, act('새로 고침', () => route()), button('설정', () => settings(board)), button('모두 인쇄', () => printPapers(data, students)),
@@ -173,7 +186,7 @@ function printPapers(data, students) {
 /** 쓴 사람은 인쇄물에도 넣지 않는다. 순서로 짐작하지 못하게 무작위 id 순으로 놓는다. */
 function print(sheets) {
   document.getElementById('print')?.remove();
-  const area = h('div', { id: 'print' }, sheets.map(sheet => h('section', { className: 'sheet' }, h('h1', {}, sheet.title), h('p', { className: 'to' }, `${sheet.who}에게`),
+  const area = h('div', { id: 'print' }, sheets.map(sheet => h('section', { className: `page ${sheet.notes.length <= 8 ? 'few' : ''}` }, h('header', {}, h('p', { className: 'to' }, `${sheet.who}에게`), h('h1', {}, sheet.title)),
     h('div', { className: 'notes' }, [...sheet.notes].sort((a, b) => (a.id < b.id ? -1 : 1)).map(note => paper(note, note.teacher && h('p', { className: 'meta' }, '선생님이')))))));
   document.body.append(area);
   addEventListener('afterprint', () => area.remove(), { once: true });
@@ -181,23 +194,32 @@ function print(sheets) {
 }
 
 // ── 학생 ─────────────────────────────
-function studentBoard({ board, me: self, students, received }) {
-  const written = students.filter(student => student.note).length;
-  const head = h('div', { className: 'head' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && !board.open && h('p', { className: 'guide' }, board.guidance)),
-    board.open && received.length > 0 && button('인쇄', () => print([{ title: board.title, who: label(self), notes: received }]), 'primary'));
-  if (board.open) return show(back(), head, h('h2', {}, `${label(self)}에게 온 글 ${received.length}개`),
-    received.length ? h('div', { className: 'notes' }, received.map(note => paper(note, note.teacher && h('p', { className: 'meta' }, '선생님이')))) : h('p', { className: 'empty' }, '아직 열린 글이 없어요. 선생님께 말씀드려 주세요.'),
-    written > 0 && h('details', {}, h('summary', {}, `내가 쓴 글 ${written}개`), h('div', { className: 'notes' }, students.filter(student => student.note).map(student => paper(student.note, h('p', { className: 'meta' }, `${label(student)}에게`))))));
-  show(back(), head, h('p', { className: 'tip' }, h('b', {}, '친구에게는 누가 썼는지 보이지 않아요.'), ' 담임 선생님은 누가 썼는지 볼 수 있어요.'),
-    h('div', { className: 'bar' }, h('h2', {}, `${students.length}명 중 ${written}명에게 썼어요`), written < students.length && button('누구에게 쓸지 골라 줘', () => { const friend = pickFriend(shown.students); if (friend) write(board.id, friend, null, false); })),
-    students.length ? h('ul', { className: 'people' }, students.map(student => h('li', {}, h('button', { type: 'button', className: `card ${student.note ? `done c${student.note.color}` : ''}`, onclick: () => write(board.id, student, student.note, false) },
-      h('strong', {}, label(student)), h('span', { className: `small ${student.note?.status ?? ''}` }, student.note ? STATUS[student.note.status] : '글 쓰기'))))) : h('p', { className: 'empty' }, '아직 글을 쓸 친구가 없어요.'));
+const opened = id => { try { return sessionStorage.getItem(`opened-${me.personId}-${id}`) === '1'; } catch { return false; } };
+const remember = id => { try { sessionStorage.setItem(`opened-${me.personId}-${id}`, '1'); } catch { /* 저장을 막은 브라우저에서는 매번 펼친다. */ } };
+function studentBoard({ board, me: self, students, received }, unroll = false) {
+  const mine = students.filter(student => student.note), written = mine.length;
+  if (board.open) {
+    if (received.length && !opened(board.id)) return show(back(), h('section', { className: 'gift' }, art('tied', ribbonOf(board.id)), h('h1', {}, board.title), h('p', { className: 'lead' }, `${label(self)}에게 온 글이 ${received.length}개 있어요.`),
+      button('펼쳐 보기', () => { remember(board.id); studentBoard(shown, true); }, 'primary big')));
+    return show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badge open' }, '공개됨'), h('h1', {}, board.title)), received.length > 0 && button('인쇄', () => print([{ title: board.title, who: label(self), notes: received }]))),
+      received.length ? scroll(`${label(self)}에게`, received.map(note => paper(note, note.teacher && h('p', { className: 'meta' }, '선생님이'))), unroll ? 'unroll' : '')
+        : h('div', { className: 'blank' }, art('blank'), h('p', {}, '아직 열린 글이 없어요. 선생님께 말씀드려 주세요.')),
+      written > 0 && h('details', {}, h('summary', {}, `내가 쓴 글 ${written}개`), h('div', { className: 'notes' }, mine.map(student => paper(student.note, h('p', { className: 'meta' }, `${label(student)}에게`))))));
+  }
+  const returned = mine.filter(student => student.note.status === 'returned').length;
+  show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance))),
+    h('p', { className: 'tip' }, h('b', {}, '친구에게는 누가 썼는지 보이지 않아요.'), ' 담임 선생님은 누가 썼는지 볼 수 있어요.'),
+    h('div', { className: 'bar' }, h('div', { className: 'progress' }, h('h2', {}, written && written === students.length ? '모두에게 썼어요!' : `${students.length}명 중 ${written}명에게 썼어요`), h('progress', { max: students.length || 1, value: written, 'aria-label': '쓴 친구' }), returned > 0 && h('p', { className: 'error' }, `다시 써야 할 글이 ${returned}개 있어요.`)),
+      written < students.length && button('누구에게 쓸지 골라 줘', () => { const friend = pickFriend(shown.students); if (friend) write(board.id, friend, null, false); })),
+    students.length ? h('ul', { className: 'friends' }, students.map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', onclick: () => write(board.id, student, student.note, false) },
+      h('strong', {}, label(student)), student.note && h('span', { className: 'peek', 'aria-hidden': 'true' }, student.note.body), h('span', { className: `state ${student.note?.status ?? ''}` }, student.note ? STATUS[student.note.status] : '글 쓰기')))))
+      : h('div', { className: 'blank' }, art('blank'), h('p', {}, '아직 글을 쓸 친구가 없어요.')));
 }
 
 function write(id, to, note, teaches) {
   let color = note?.color ?? 0, saved = note?.body ?? '';
   const first = color;
-  const area = h('textarea', { id: 'f-body', rows: 7, value: saved, oninput: () => count() }), left = h('span', { className: 'small' });
+  const area = h('textarea', { id: 'f-body', rows: 7, value: saved, placeholder: '여기에 써 주세요', oninput: () => count() }), left = h('span', { className: 'small' });
   const error = h('p', { className: 'error', role: 'alert' }), save = h('button', { className: 'btn primary' }, note ? '고쳐서 저장' : '저장');
   const count = () => { const size = lengthOf(area.value); left.textContent = `${size} / ${BODY_MAX}`; left.classList.toggle('over', size > BODY_MAX); };
   const fail = problem => {
@@ -218,18 +240,20 @@ function write(id, to, note, teaches) {
     if (!size || size > BODY_MAX) { error.textContent = size ? `${BODY_MAX}자까지 쓸 수 있어요. ${size - BODY_MAX}자를 줄여 주세요.` : '글을 써 주세요.'; area.focus(); return; }
     void send(save, '/note', { to: to.id, body: area.value, color }, teaches ? '저장했어요.' : '저장했어요. 선생님이 확인하면 전해져요.');
   } }, note?.status === 'returned' && h('p', { className: 'tip' }, '선생님이 다시 써 달라고 했어요. 친구가 읽고 기분 좋을 말로 고쳐 보세요.'),
-  h('div', { className: 'starters', role: 'group', 'aria-label': '첫 문장 고르기' }, STARTERS.map(text => h('button', { type: 'button', onclick: () => { area.value += (area.value && !/\s$/.test(area.value) ? '\n' : '') + text; area.focus(); count(); } }, `${text.trim()}…`))),
-  h('label', { htmlFor: 'f-body' }, '전하고 싶은 말'), area, left,
-  h('fieldset', { className: 'colors' }, h('legend', {}, '종이 색'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; area.className = `c${index}`; } })))),
+  h('div', { className: 'desk' }, h('div', { className: 'writing' }, h('label', { htmlFor: 'f-body', className: 'hidden' }, '전하고 싶은 말'), area, left),
+    h('div', { className: 'tools' }, h('fieldset', { className: 'papers' }, h('legend', {}, '종이 고르기'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; area.className = `note c${index}`; } })))),
+      h('div', { className: 'starters', role: 'group', 'aria-label': '첫 문장 고르기' }, h('p', {}, '무슨 말을 쓸지 고민될 때'), STARTERS.map(text => h('button', { type: 'button', onclick: () => { area.value += (area.value && !/\s$/.test(area.value) ? '\n' : '') + text; area.focus(); count(); } }, `${text.trim().replace(/\.$/, '')}…`))))),
   error, h('div', { className: 'actions' }, note && button('지우기', event => { const target = event.currentTarget; if (confirm('이 글을 지울까요?')) void send(target, '/erase', { to: to.id }, '지웠어요.'); }, 'quiet'), button('닫기', () => leave()), save));
-  const leave = () => { if ((area.value.trim() === saved.trim() && color === first) || confirm('저장하지 않은 글이 있어요. 닫을까요?')) box.close(); };
+  const changed = () => area.value.trim() !== saved.trim() || color !== first;
+  const leave = () => { if (!changed() || confirm('저장하지 않은 글이 있어요. 닫을까요?')) box.close(); };
   const box = dialog(`${label(to)}에게`, form);
   box.addEventListener('cancel', event => { event.preventDefault(); leave(); });
-  area.className = `c${color}`; count(); area.focus();
+  box.keep = changed; box.classList.add('wide'); area.className = `note c${color}`; count(); area.focus();
 }
 
 account.addEventListener('click', () => login(() => location.reload()));
-addEventListener('hashchange', () => { say(''); void route(); });
+// 뒤로 가면 대화상자도 닫는다. 저장하지 않은 글이 있을 때만 남겨 둔다.
+addEventListener('hashchange', () => { for (const box of document.querySelectorAll('dialog[open].dialog')) if (!box.keep?.()) box.close(); say(''); void route(); });
 // 다른 화면에 다녀오면 새 글과 공개 여부를 다시 묻는다. 쓰는 중에는 건드리지 않는다.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !document.querySelector('dialog[open]')) void start(); });
 void start();

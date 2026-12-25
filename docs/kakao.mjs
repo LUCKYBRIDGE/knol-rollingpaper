@@ -6,8 +6,8 @@ import { GIFTS, lookOf, when } from './core.mjs';
 /** 버전과 해시를 고정한 공식 파일. 바꾸면 index.html 의 보안 정책도 함께 고친다. https://developers.kakao.com/docs/ko/javascript/download */
 export const SDK = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.4/kakao.min.js';
 const HASH = 'sha384-BGX7Wb16GmRFagri4bLJV2DgipVZaU2AI812GZtHtHzzDQJnfHasDXN5houxv45w';
-/** 공개해도 되는 웹 키. 카카오 앱(놀아트)에 등록한 주소에서만 쓸 수 있다. */
-const KEY = 'b7631f34b215368d7805fceb7ef43f5c', SITE = 'https://rollingpaper.knolquiz.com/';
+/** 공개해도 되는 웹 키. 카카오 앱(놀링페이퍼, 1711125)에 등록한 주소에서만 쓸 수 있다. */
+const KEY = 'f3898839f74bd31f065da1ca866f2660', SITE = 'https://rollingpaper.knolquiz.com/';
 let loading = null;
 /** 준비된 카카오를 준다. 실패하면 다음에 다시 부를 수 있다. */
 export function loadKakao() {
@@ -24,7 +24,7 @@ export const pictureOf = board => `art/card/${lookOf(board).gift in GIFTS ? look
 /** 받은 사람이 볼 카드. 이미 보낸 카드는 바뀌지 않으므로 글 수처럼 달라지는 것은 적지 않는다. */
 export function cardOf(board, link) {
   const address = { webUrl: link, mobileWebUrl: link };
-  return { objectType: 'feed', content: { title: board.title, description: board.hidden ? `깜짝 편지예요. ${when(board.opensAt)}에 함께 열려요.` : board.locked ? '한마디씩 모은 롤링페이퍼예요.' : '한마디씩 모으고 있어요. 함께 써 주세요.', imageUrl: SITE + pictureOf(board), imageWidth: 960, imageHeight: 720, link: address },
+  return { objectType: 'feed', content: { title: board.title, description: board.hidden ? `깜짝 롤링페이퍼예요. ${when(board.opensAt)}에 함께 열려요.` : board.locked ? '한마디씩 모은 롤링페이퍼예요.' : '롤링페이퍼에 한마디 남겨 주세요.', imageUrl: SITE + pictureOf(board), imageWidth: 960, imageHeight: 720, link: address },
     buttons: [{ title: board.locked ? '함께 읽기' : '나도 쓰기', link: address }] };
 }
 /** 누른 그 순간에 불러야 새 창이 막히지 않는다. 안드로이드 브라우저에서 카톡 앱으로 바로 넘기면 실패할 때가 있어 카카오의 고르는 창을 쓴다(놀아트와 같다). */

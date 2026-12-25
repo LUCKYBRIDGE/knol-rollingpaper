@@ -8,7 +8,7 @@ const link = 'https://rollingpaper.knolquiz.com/#/f/abcdefghijklmnopqrstuv', boa
 test('카톡 카드에는 제목, 안내 한 줄, 링크만 있고 글과 쓴 사람은 없다', () => {
   const card = cardOf(board, link), text = JSON.stringify(card);
   assert.equal(card.content.title, '할머니께'); assert.equal(card.content.link.webUrl, link); assert.equal(card.buttons[0].title, '나도 쓰기'); assert.doesNotMatch(text, /비밀|삼촌/);
-  assert.equal(cardOf({ ...board, locked: true }, link).buttons[0].title, '함께 읽기'); assert.match(cardOf({ ...board, hidden: true, opensAt: Date.now() }, link).content.description, /깜짝 편지/);
+  assert.equal(cardOf({ ...board, locked: true }, link).buttons[0].title, '함께 읽기'); assert.match(cardOf({ ...board, hidden: true, opensAt: Date.now() }, link).content.description, /깜짝 롤링페이퍼/);
 });
 test('카드 그림은 연출마다 있고 모르는 연출은 유리병으로 보인다', async () => {
   for (const gift of Object.keys(GIFTS)) for (const id of ['a', 'b', 'c', 'd', 'e']) await access(new URL(`../docs/${pictureOf({ id, options: { gift } })}`, import.meta.url));

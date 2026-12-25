@@ -1,6 +1,7 @@
 // 로그인 없이 모든 화면을 보는 로컬 서버: npm run demo → http://localhost:8179/ (공개되는 docs 에는 들어가지 않는다)
 //   /          학생: 받은 글을 여는 유리병      /write    학생: 친구에게 쓰기      /teacher  선생님
 //   /flower    학생: 종이꽃 꽃다발           /write/flower  꽃으로 접히는 글쓰기
+//   /star      학생: 종이별 밤하늘           /write/star    별로 접히는 글쓰기      /guest/star    로그인 없이 보는 밤하늘
 //   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… 로 바꿀 수 있다
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -27,6 +28,10 @@ boards.set(TOGETHER, { board: { id: TOGETHER, kind: 'class', title: '우리 반�
 boards.set(BIRTHDAY, { board: { id: BIRTHDAY, kind: 'some', targets: ['s2', 's7'], title: '생일을 축하해', guidance: '축하한다는 말에 친구의 좋은 점 한 가지를 꼭 더해 주세요.', open: false, opensAt: null }, notes: [note('s3', 's2', WORDS[4], 2, 'waiting'), note('s4', 's7', WORDS[6], 1, 'approved')] });
 boards.set(FLOWER, { board: { id: FLOWER, title: '졸업을 축하해', guidance: '', open: true, opensAt: Date.now() - 1000, options: { gift: 'flower', look: 'blossom', dates: true } }, notes: students.flatMap((to, k) => Array.from({ length: k ? 3 : count }, (_, i) => note(i === 4 ? null : students[(k + i + 1) % 12].id, to.id, WORDS[(i + k) % 8], [1, 2, 0, 4, 3, 5][(i + k) % 6], 'approved'))) });
 boards.get(BIRTHDAY).board.options = { gift: 'flower' };
+const STAR = '66666666-6666-4666-8666-666666666662', SKY = '77777777-7777-4777-8777-777777777772';
+boards.set(STAR, { board: { ...boards.get(FLOWER).board, id: STAR, title: '6학년, 반짝였던 우리', options: { gift: 'star', look: 'night' } }, notes: boards.get(FLOWER).notes.map(n => ({ ...n, id: `s${n.id}` })) });
+const EVE = '88888888-8888-4888-8888-888888888882'; boards.set(EVE, { board: { ...boards.get(BIRTHDAY).board, id: EVE, options: { gift: 'star' } }, notes: [] });
+boards.set(SKY, { board: { id: SKY, kind: 'class', title: '우리 반에게', guidance: '', open: true, opensAt: Date.now() - 1000, link: 'demo-link-demo-link-01', options: { gift: 'star', look: 'night' } }, notes: boards.get(TOGETHER).notes.map(n => ({ ...n, id: `k${n.id}`, status: 'approved' })) });
 for (const one of boards.values()) one.board.options = { ...LOOK, ...one.board.options };
 const day = (n, board) => (n.showDate ?? board.options.dates) ? { date: new Date(n.updatedAt + 9 * 36e5).toISOString().slice(0, 10) } : {};
 const receivers = board => board.kind === 'class' ? [CLASS] : board.kind === 'some' ? students.filter(s => board.targets.includes(s.id)) : students;
@@ -64,7 +69,7 @@ function answer(path, body, role) {
   }
   return { ...full(one, teaches), skipped };
 }
-const DOORS = { '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'] };
+const DOORS = { '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/write/star': ['student', `#/b/${EVE}`], '/star': ['student', `#/b/${STAR}`], '/guest/star': ['guest', '#/g/demo-link-demo-link-01'], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'] };
 createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname), role = /demo=(\w+)/.exec(request.headers.cookie ?? '')?.[1] ?? 'student';
   try {

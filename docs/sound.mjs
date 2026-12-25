@@ -27,6 +27,8 @@ const SOUNDS = {
   unwrap(t) { for (let i = 0; i < 16; i += 1) hiss(t + Math.random() * .75, .04 + Math.random() * .09, .07 * (1 - i / 22), 'highpass', 1700 + Math.random() * 2600); hiss(t, .5, .05, 'bandpass', 900, .6, .12); },
   flutter(t) { for (let i = 0; i < 4; i += 1) hiss(t + i * .085, .07, .05 - i * .009, 'bandpass', 900 + i * 130, .9, .02); },
   paper(t) { for (let i = 0; i < 6; i += 1) hiss(t + Math.random() * .2, .03 + Math.random() * .05, .035, 'highpass', 2400 + Math.random() * 2200); hiss(t + .22, .05, .07, 'lowpass', 700); },
+  twinkle(t) { const note = [1568, 1760, 2093, 2349, 2637][Math.floor(Math.random() * 5)]; tone(t, .7, .045, note, note * .998); tone(t + .07, .5, .02, note * 1.5, note * 1.498); },
+  sky(t) { [1047, 1319, 1568, 2093, 2637].forEach((note, i) => tone(t + i * .09, .9, .05, note, note * .998)); hiss(t, .9, .03, 'bandpass', 1500, .5, .3); },
   tap(t) { tone(t, .5, .1, 1980, 1960); tone(t, .32, .05, 3170, 3150); },
 };
 export function play(kind) { if (!soundOn()) return; try { ready(); SOUNDS[kind](context.currentTime); } catch { /* 소리가 안 나도 화면은 그대로 간다. */ } }

@@ -7,6 +7,7 @@ const { chromium } = createRequire(process.env.PLAYWRIGHT)('@playwright/test'), 
 const P = ['#ffeb9c', '#ffc9d6', '#b9dcfa', '#cdebb8', '#d8caff', '#ffd6b3'], notes = (n, from = 0) => Array.from({ length: n }, (_, i) => ({ paper: P[(i + from) % 6], pattern: [1, 0, 0, 0, 0, 2][(i + from) % 6] }));
 const crane = (paper, x, z, spin, size = .8) => ({ paper, at: [x, .2 * size, z], turn: [0, spin, 0], size, fold: 1, wings: .75 });
 const bloom = (paper, x, z, spin, size = .72) => ({ paper, at: [x, .2, z], turn: [-1.05, 0, spin], size, fold: 1, wings: .95 });
+const lucky = (paper, x, y, spin, size = .4) => ({ paper, at: [x, y, .4], turn: [0, .35, Math.PI + spin], size, fold: 1, wings: .3 });
 const sheet = (paper, x, z, spin, size = .8, lift = 0, pattern = 0) => ({ paper, pattern, at: [x, .012 + lift, z], turn: [-Math.PI / 2, 0, spin], size, fold: 0 });
 const card = { width: 960, height: 720 }, name = '우리 반에게', side = 0;
 const STILLS = {
@@ -14,6 +15,8 @@ const STILLS = {
   ...Object.fromEntries([0, 1, 2].map(k => [`open${k}`, { ...card, notes: notes(3, k * 2), seed: 9 + k * 13, set: { side: -.05, out: [1.75, .6, .35], loose: [crane(P[(k * 2 + 1) % 6], -1.75, .75, 2.5 + k * .5, .9), sheet(P[(k * 2 + 3) % 6], -1.75, -.5, .35, .95), sheet(P[(k * 2 + 5) % 6], -1.5, -.35, -.12, .95, .05)] } }])),
   ...Object.fromEntries([0, 1, 2].map(k => [`posy${k}`, { ...card, gift: 'flower', notes: notes(12, k * 2), seed: 3 + k * 18, set: { side: 0 } }])),
   ...Object.fromEntries([0, 1, 2].map(k => [`posing${k}`, { ...card, gift: 'flower', notes: notes(4, k * 2), seed: 9 + k * 13, set: { side: -.03, loose: [bloom(P[(k * 2 + 1) % 6], -1.7, .75, k), bloom(P[(k * 2 + 4) % 6], 1.6, .95, k + 2)] } }])),
+  ...Object.fromEntries([0, 1, 2].map(k => [`stars${k}`, { ...card, gift: 'star', notes: notes(12, k * 2), seed: 3 + k * 18, set: { side: 0 } }])),
+  ...Object.fromEntries([0, 1, 2].map(k => [`starring${k}`, { ...card, gift: 'star', notes: notes(4, k * 2), seed: 9 + k * 13, set: { side: 0, loose: [lucky(P[(k * 2 + 1) % 6], -1.5, .2, .3, .85), lucky(P[(k * 2 + 4) % 6], 1.45, .05, -.25, .7)] } }])),
   empty: { ...card, notes: [], seed: 5, set: { side: -.04, out: [1.7, .6, .4], loose: [] } },
   sheets: { ...card, notes: [], set: { jar: false, side, far: .66, eye: 4.4, aim: .1, loose: [sheet(P[2], -.75, .1, .28, 1.5, .03), sheet(P[1], .65, -.2, -.2, 1.5, .08), sheet(P[0], .1, .75, .06, 1.5, .14, 1)] } },
   crane: { ...card, notes: [], set: { jar: false, side, far: .62, eye: 2.2, aim: .62, loose: [{ ...crane(P[1], .1, .3, -.5, 1.75), at: [.1, .37, .3] }, crane(P[2], -1.5, -.9, 2.2, 1.1), crane(P[0], 1.65, -1.1, .4, 1.1)] } },

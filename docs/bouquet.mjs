@@ -56,7 +56,7 @@ function leafShape() {
 
 /** 꽃송이가 놓일 자리: 둥근 지붕 위에 해바라기 씨처럼 고르게 놓고, 모두 조금씩 보는 사람 쪽을 본다. */
 export function arrange(count, random) {
-  const size = Math.min(1.02, Math.max(.42, 2.2 / Math.sqrt(Math.max(count, 3)))), reach = Math.min(1, .5 + count * .06), out = [], face = new Vector3();
+  const size = Math.min(.86, Math.max(.42, 2.2 / Math.sqrt(Math.max(count, 3)))), reach = Math.min(1, .5 + count * .06), out = [], face = new Vector3();
   for (let i = 0; i < count; i += 1) {
     const t = (i + .5) / count, polar = Math.acos(1 - t * .86) * reach, around = i * GOLDEN + Math.PI / 2, jitter = () => (random() - .5) * .07;
     const x = Math.sin(polar) * Math.cos(around), z = Math.sin(polar) * Math.sin(around), y = Math.cos(polar), at = new Vector3(x * .86 + jitter(), 2.0 + y * .66 + jitter() + size * .1, z * .74 + .05 + jitter());
@@ -101,6 +101,6 @@ export function makeBouquet({ random, count, size, knots }) {
       const f = after > 0 ? clamp(after / FALL) : 0, drop = f * f, spin = after > 0 ? smooth(0, .8, after) : 0;
       knots.group.scale.setScalar(.74 * (1 + .55 * drop)); knots.group.position.y = -.84 - 2.01 * drop; knots.group.rotation.y = spin * .35;
       // 이름표는 상판에 얼굴을 위로 하고 눕는다.
-      if (after > 0) { knots.tag.rotation.x = -.05 - 1.47 * drop; knots.tag.position.set(-.288, 1.668 + .86 * drop, 1.11 + .22 * drop); }
+      knots.tag.rotation.x = -.05 - 1.47 * drop; knots.tag.position.set(-.288, 1.668 + .86 * drop, 1.11 + .22 * drop);
     } };
 }

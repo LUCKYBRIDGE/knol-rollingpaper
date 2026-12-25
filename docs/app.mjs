@@ -95,13 +95,17 @@ async function visit() {
   const mine = ++turn, token = guestToken(); if (sentFor !== token) { sent = new Map(); sentFor = token; }
   try { const data = await call(`/guest/${token}`); if (mine === turn) guestBoard(data); } catch (error) { if (mine === turn) broken(error, visit); }
 }
-function guestBoard(data) {
+/** 반 전체가 하나인 종이는 공개되면 로그인 없이 온 사람도 같은 연출로 열어 본다. 한 사람에게 온 글은 링크로 볼 수 없다. */
+function guestBoard(data, unroll = false) {
   shown = { ...data, guest: true, students: data.students.map(student => ({ ...student, note: sent.get(student.id) ?? null })) }; account.hidden = true;
-  const { board, students, received } = shown, closed = board.open ? '글쓰기가 끝났어요. 함께해 주셔서 고마워요.' : board.locked ? '지금은 쓰기를 잠시 멈췄어요. 조금 뒤에 다시 들어와 주세요.' : '';
-  show(h('div', { className: 'head with-pic' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance)), artOf(lookOf(board).gift, board.open ? 'sealed' : 'open', ribbonOf(sentFor), 'jarpic')),
+  const { board, students, received } = shown, whole = label(students[0] ?? { number: 0, name: '우리 반' }), token = sentFor, has = board.open && received?.length > 0;
+  const scene = again => gift({ id: token, board, title: board.title, who: whole, received, exit: null, seen: () => remember(token), after: unroll => guestBoard(data, unroll) }, again);
+  if (has && !opened(token)) return scene();
+  const closed = board.open ? '글쓰기가 끝났어요. 함께해 주셔서 고마워요.' : board.locked ? '지금은 쓰기를 잠시 멈췄어요. 조금 뒤에 다시 들어와 주세요.' : '';
+  show(h('div', { className: 'head with-pic' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance), has && h('div', { className: 'actions' }, button(taleOf(board).again, () => scene(true)))), artOf(lookOf(board).gift, board.open ? 'sealed' : 'open', ribbonOf(sentFor), 'jarpic')),
     h('p', { className: 'tip' }, closed || h('b', {}, board.named ? '적은 이름이 받는 사람에게 보여요.' : '적은 이름은 선생님만 볼 수 있어요.'), !closed && ' 보낸 글은 고칠 수 없고, 선생님이 확인한 뒤 전해져요.'),
     !closed && h('ul', { className: 'friends' }, students.map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', disabled: !!student.note, onclick: () => write(null, student, null, false) }, h('strong', {}, label(student)), student.note && h('span', { className: 'peek' }, student.note.body), h('span', { className: 'state' }, student.note ? '보냈어요' : '글 쓰기'))))),
-    board.open && received?.length > 0 && letters(label(students[0] ?? { number: 0, name: '우리 반' }), received, false, board));
+    has && letters(whole, received, unroll, board));
 }
 function drawBoard(data) { shown = data; if (data.teaches) teacherBoard(data); else studentBoard(data); }
 /** 바뀐 결과를 받아 그린다. 그 사이 다른 화면으로 갔으면 그리지 않는다. */
@@ -113,7 +117,7 @@ async function change(id, action, body) {
 }
 
 const SAMPLES = [['내가 넘어졌을 때 보건실까지 같이 가 줘서 고마워.', 1, [0, 12]], ['너는 모르는 걸 끝까지 설명해 주는 친구야!', 0], ['같이 줄넘기 연습해서 즐거웠어', 3, [2, 14]], ['네 그림 볼 때마다 기분이 좋아져.', 4], ['내년에도 같이 축구하자!', 2], ['발표할 때 웃어 줘서 용기가 났어.', 5, [8]]];
-const STEPS = [['sheets', '종이에 써요', '친구가 한 일을 떠올리며 써요. 친구에게는 누가 썼는지 보이지 않아요.'], ['crane', '종이학이나 종이꽃이 돼요', '선생님이 확인한 글은 유리병이나 꽃다발에 담겨요.'], ['sealed', '약속한 날 열어요', '종이학과 종이꽃이 날아와 한 장의 롤링페이퍼로 펼쳐져요.']];
+const STEPS = [['sheets', '종이에 써요', '친구가 한 일을 떠올리며 써요. 친구에게는 누가 썼는지 보이지 않아요.'], ['crane', '종이학, 종이꽃, 종이별이 돼요', '선생님이 확인한 글은 유리병이나 꽃다발에 담기거나 밤하늘의 별이 돼요.'], ['sealed', '약속한 날 열어요', '접힌 종이가 날아와 한 장의 롤링페이퍼로 펼쳐져요.']];
 function welcome(member) {
   show(h('section', { className: 'hero' }, h('div', { className: 'pitch' }, h('h1', {}, '우리 반이 함께 쓰는', h('br'), '마음 한 장'),
     h('p', { className: 'lead' }, '고마웠던 일, 친구가 잘하는 것. 직접 말하기 쑥스러웠던 말을 종이에 모아 한꺼번에 전해요.'),
@@ -147,7 +151,7 @@ function settings(board) {
   const toggle = (name, text, on, off = false) => { const input = h('input', { type: 'checkbox', role: 'switch', checked: on, disabled: off }); return { input, row: h('label', {}, h('b', {}, name), input, h('span', { className: 'small' }, text)) }; };
   const auto = toggle('자동 승인', '학생이 쓴 글을 바로 통과시켜요. 거친 말이 보이는 글과 로그인 없이 쓴 글은 그래도 선생님이 확인해요.', board?.auto === true);
   const named = toggle('쓴 사람 이름 보여 주기', begun && !board.named ? '이름을 숨긴다고 알고 쓴 글이 있어 이제 켤 수 없어요.' : '끄면 친구에게는 익명이에요. 선생님은 언제나 볼 수 있어요. 켜면 쓰기 전에 학생에게 알려요.', board?.named === true, begun && !board.named);
-  const guest = toggle('로그인 없이도 쓰기', '링크를 아는 사람은 누구나 쓸 수 있고, 받는 학생의 번호와 이름을 볼 수 있어요. 끄면 링크가 바로 닫혀요.', !!board?.link);
+  const guest = toggle('로그인 없이도 쓰기', '링크를 아는 사람은 누구나 쓸 수 있고, 받는 학생의 번호와 이름을 볼 수 있어요. 반 전체가 하나인 종이는 공개되면 읽을 수도 있어요. 끄면 링크가 바로 닫혀요.', !!board?.link);
   const style = lookOf(board), gifts = giftPicker(style.gift), dates = toggle('쓴 날짜 보여 주기', '날짜만 보이고 시각은 보이지 않아요. 글마다 따로 바꿀 수도 있어요.', style.dates), decorate = toggle('스티커 쓰기', '끄면 글만 쓸 수 있어요.', style.decorate);
   const select = (id, name, list, value) => { const box = h('select', { id }, list.map(([key, text]) => h('option', { value: key, selected: key === value }, text))); return { box, row: h('div', {}, h('label', { htmlFor: id }, name), box) }; };
   const order = select('f-order', '글을 놓는 차례', Object.entries(ORDERS), style.order), length = select('f-length', '한 글의 길이', LENGTHS.map(size => [size, `${size}자까지`]), style.length);
@@ -239,7 +243,7 @@ function teacherBoard(data) {
   /** 학생이 볼 장면을 선생님도 그대로 본다. */
   const preview = (student, list) => {
     const received = asGiven(list, board).map(note => ({ ...note, teacher: note.from === null && !note.guest, by: board.named ? note.guest ?? nameOf.get(note.from) : null })), exit = () => button('← 선생님 화면으로', redraw, 'leave');
-    const scene = () => gift({ id, board, title: board.title, who: label(student), received, exit, after: unroll => show(exit(), h('div', { className: 'head' }, h('h1', {}, board.title), h('div', { className: 'actions' }, button(taleOf(board).again, scene))), letters(label(student), received, unroll, board)) });
+    const scene = again => gift({ id, board, title: board.title, who: label(student), received, exit, after: unroll => show(exit(), h('div', { className: 'head' }, h('h1', {}, board.title), h('div', { className: 'actions' }, button(taleOf(board).again, () => scene(true)))), letters(label(student), received, unroll, board)) }, again);
     scene();
   };
   show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badges' }, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), board.kind && board.kind !== 'each' && h('span', { className: 'badge kind' }, board.kind === 'some' ? `${people.map(label).join(', ')}에게` : KINDS.class[0])), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance)),
@@ -268,26 +272,33 @@ function print(sheets) {
 }
 
 // ── 학생 ─────────────────────────────
-const opened = id => { try { return sessionStorage.getItem(`opened-${me.personId}-${id}`) === '1'; } catch { return false; } };
-const remember = id => { try { sessionStorage.setItem(`opened-${me.personId}-${id}`, '1'); } catch { /* 저장을 막은 브라우저에서는 매번 펼친다. */ } };
+const opened = id => { try { return sessionStorage.getItem(`opened-${me?.personId ?? 'guest'}-${id}`) === '1'; } catch { return false; } };
+const remember = id => { try { sessionStorage.setItem(`opened-${me?.personId ?? 'guest'}-${id}`, '1'); } catch { /* 저장을 막은 브라우저에서는 매번 펼친다. */ } };
 /** 유리병 연출. 화면이 바뀌면 멈춘다. 3D를 못 쓰거나 움직임을 줄인 기기에서는 병 없이 바로 펼친다. */
 let jar = null;
 const PAPERS = ['#ffeb9c', '#ffc9d6', '#b9dcfa', '#cdebb8', '#d8caff', '#ffd6b3'], PATTERN = [1, 0, 0, 0, 0, 2], RIBBON = ['#e0525c', '#3f86c4', '#4f9a45', '#7d62c4', '#e07a2f'];
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 function leaveJar() { const old = jar; jar = null; old?.leave(); }
 const letters = (who, received, unroll, board) => scroll(`${who}에게`, received.map(note => paper(note, signed(note))), `look-${lookOf(board).look} ${unroll ? 'unroll' : ''}`);
+/** 글 종이가 화면에 놓인 자리(px)와 기울기. */
+const placeOf = node => { const box = node.getBoundingClientRect(), angle = parseFloat(new DOMMatrix(getComputedStyle(node).transform).b) || 0; return { x: box.left + box.width / 2, y: box.top + box.height / 2, w: node.offsetWidth, h: node.offsetHeight, turn: angle }; };
 /** 연출마다 다른 말. */
 const TALES = {
   crane: { full: count => `글 ${count}개가 종이학으로 접혀 있어요.`, hint: ' 마개를 위로 끌어 뽑아 보세요.', open: '병 열어 보기', again: '병 다시 보기', preview: '병 여는 장면 보기', each: '학생이 저마다 병을 열어 볼 수 있어요.', tip: ' 쓴 글은 종이학으로 접혀 병에 담겨요.', saved: '종이학으로 접어 병에 담았어요.', wait: '공개되는 날 여기에 병이 나타나요.' },
   flower: { full: count => `글 ${count}개가 종이꽃으로 접혀 꽃다발이 됐어요.`, hint: ' 끈을 아래로 당겨 풀어 보세요.', open: '꽃다발 풀기', again: '꽃다발 다시 보기', preview: '꽃다발 푸는 장면 보기', each: '학생이 저마다 꽃다발을 풀어 볼 수 있어요.', tip: ' 쓴 글은 종이꽃으로 접혀 꽃다발이 돼요.', saved: '종이꽃으로 접어 꽃다발에 꽂았어요.', wait: '공개되는 날 여기에 꽃다발이 나타나요.' },
+  star: { full: count => `글 ${count}개가 밤하늘의 별이 됐어요.`, hint: ' 가장 밝은 별을 아래로 끌어 보세요.', open: '별 내려 보기', again: '별 다시 보기', preview: '별 내려오는 장면 보기', each: '학생이 저마다 별을 내려 볼 수 있어요.', tip: ' 쓴 글은 종이별로 접혀 밤하늘에 떠요.', saved: '종이별로 접어 밤하늘에 띄웠어요.', wait: '공개되는 날 여기에 별이 떠요.' },
 };
-const taleOf = board => TALES[lookOf(board).gift];
+const taleOf = board => TALES[lookOf(board).gift] ?? TALES.crane;
 const giftPicker = chosen => { const pick = { value: chosen }; pick.row = h('fieldset', { className: 'gifts' }, h('legend', {}, '어떤 모습으로 전할까요?'), Object.entries(GIFTS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'gift', value: key, checked: key === chosen, onchange: () => { pick.value = key; } }), artOf(key, 'sealed', 0), h('b', {}, name), h('span', { className: 'small' }, text)))); return pick; };
-/** exit() 는 위쪽의 돌아가기, after(펼치기) 는 병을 연 뒤의 화면을 그린다. */
-function gift({ id, title, who, received, exit, after, board, seen = () => {} }) {
-  const style = lookOf(board).gift, tale = TALES[style], posy = style === 'flower';
+/**
+ * exit() 는 위쪽의 돌아가기, after(펼치기) 는 병을 연 뒤의 화면을 그린다.
+ * again 이면 펼쳐진 글이 화면에 있는 채로 시작한다. 종이가 하나씩 꽃(별)으로 접혀 꽃다발(별자리)이 된 뒤에 닫힌 화면이 된다.
+ */
+function gift(given, again = false) {
+  const { id, title, who, received, exit, after, board, seen = () => {} } = given;
+  const style = lookOf(board).gift, tale = taleOf(board), down = style !== 'crane', sky = on => document.body.classList.toggle('sky', on && style === 'star');
   const grips = { cork: h('div', { className: 'grip cork', 'aria-hidden': 'true' }), body: h('div', { className: 'grip', 'aria-hidden': 'true' }) };
-  const view = h('canvas', { className: 'jar', 'aria-hidden': 'true' }), mine = { scene: null, playing: false, leave() { document.body.classList.remove('with-jar', 'jar-open'); main.classList.remove('landing'); mine.skip?.remove(); grips.cork.remove(); grips.body.remove(); mine.scene?.stop(); view.remove(); } };
+  const view = h('canvas', { className: 'jar', 'aria-hidden': 'true' }), mine = { scene: null, playing: false, leave() { document.body.classList.remove('with-jar', 'jar-open', 'sky'); main.classList.remove('landing'); mine.skip?.remove(); grips.cork.remove(); grips.body.remove(); mine.scene?.stop(); view.remove(); } };
   const plain = () => { leaveJar(); seen(); after(true); main.focus({ preventScroll: true }); };
   const start = (pulled = false) => {
     if (!mine.scene || calm()) return plain();
@@ -297,15 +308,15 @@ function gift({ id, title, who, received, exit, after, board, seen = () => {} })
     let papers = [];
     mine.scene.open({
       onFail: plain,
-      onPage() { jar = null; after(true); jar = mine; scrollTo(0, 0); main.classList.add('landing'); papers = [...main.querySelectorAll('.wall>.note')]; },
-      targets: () => papers.map(node => { const box = node.getBoundingClientRect(), angle = parseFloat(new DOMMatrix(getComputedStyle(node).transform).b) || 0; return { x: box.left + box.width / 2, y: box.top + box.height / 2, w: node.offsetWidth, h: node.offsetHeight, turn: angle }; }),
+      onPage() { jar = null; after(true); jar = mine; sky(false); scrollTo(0, 0); main.classList.add('landing'); papers = [...main.querySelectorAll('.wall>.note')]; },
+      targets: () => papers.map(placeOf),
       onLand: index => papers[index]?.classList.add('here'),
       onDone() { main.querySelector('.unroll')?.classList.remove('unroll'); const had = document.activeElement === mine.skip; leaveJar(); if (had) main.focus({ preventScroll: true }); },
     }, pulled);
   };
   const open = button(tale.open, () => start(), 'primary big');
-  // 마개를 위로 끌면(꽃다발은 끈을 아래로 당기면) 버티다 풀린다. 단추로도 똑같이 열린다.
-  let from = null; const reach = event => (posy ? event.clientY - from : from - event.clientY) / Math.max(60, grips.cork.offsetHeight * .9);
+  // 마개를 위로 끌면(꽃다발은 끈을, 밤하늘은 별을 아래로 당기면) 버티다 풀린다. 단추로도 똑같이 열린다.
+  let from = null; const reach = event => (down ? event.clientY - from : from - event.clientY) / Math.max(60, grips.cork.offsetHeight * .9);
   grips.cork.onpointerdown = event => { from = event.clientY; grips.cork.setPointerCapture(event.pointerId); };
   grips.cork.onpointermove = event => { if (from === null || !mine.scene) return; const far = reach(event); if (far >= 1) { from = null; start(true); } else mine.scene.pull(Math.max(0, far) ** .8); };
   grips.cork.onpointerup = grips.cork.onpointercancel = () => { from = null; mine.scene?.pull(0); };
@@ -313,20 +324,35 @@ function gift({ id, title, who, received, exit, after, board, seen = () => {} })
   const sound = button('', () => { setSound(!soundOn()); name(); }, 'sound'), name = () => { sound.textContent = soundOn() ? '소리 끄기' : '소리 켜기'; }; name();
   const picture = h('div', { className: 'stage' }), lead = h('p', { className: 'lead' }, `${who}에게 온 ${tale.full(received.length)}${tale.hint}`);
   /** 3D 대신 미리 그려 둔 병을 놓는다. 단추는 그대로 족자를 펼친다. */
-  const flat = () => { if (jar !== mine) return; mine.scene?.stop(); mine.scene = null; view.remove(); grips.cork.remove(); grips.body.remove(); sound.remove(); document.body.classList.remove('with-jar'); picture.replaceChildren(artOf(style, 'sealed', ribbonOf(id))); lead.textContent = `${who}에게 온 ${tale.full(received.length)}`; };
+  const flat = () => { if (jar !== mine) return; if (folding) return gift(given); mine.scene?.stop(); mine.scene = null; view.remove(); grips.cork.remove(); grips.body.remove(); sound.remove(); document.body.classList.remove('with-jar', 'sky'); picture.replaceChildren(artOf(style, 'sealed', ribbonOf(id))); lead.textContent = `${who}에게 온 ${tale.full(received.length)}`; };
   if (calm()) { sound.remove(); lead.textContent = `${who}에게 온 ${tale.full(received.length)}`; }
-  show(exit(), h('section', { className: 'gift' }, h('h1', {}, title), lead, picture, h('div', { className: 'actions' }, open, !calm() && sound)));
-  jar = mine; document.body.prepend(view); if (!calm()) document.body.append(grips.body, grips.cork); document.body.classList.add('with-jar');
-  import('./jar.mjs').then(module => jar === mine && module.createJar(view, { gift: style, notes: received.map(note => ({ paper: PAPERS[note.color], pattern: PATTERN[note.color] })), name: `${who}에게`, ribbon: RIBBON[ribbonOf(id)], still: calm(), grips: calm() ? null : grips, onSound: play, seed: ribbonOf(id) * 97 + received.length, onSlow: flat, space: () => picture.isConnected ? picture.getBoundingClientRect() : null }))
-    .then(scene => { if (!scene) return; if (jar !== mine) return scene.stop(); mine.scene = scene; view.classList.add('ready'); })
+  const closed = [exit?.(), h('section', { className: 'gift' }, h('h1', {}, title), lead, picture, h('div', { className: 'actions' }, open, !calm() && sound))].filter(Boolean), hold = () => { if (!calm()) document.body.append(grips.body, grips.cork); };
+  const papers = again && down && !calm() ? [...main.querySelectorAll('.wall>.note')] : []; let folding = papers.length > 0 && papers.length === received.length, room = null;
+  if (folding) { // 닫힌 화면에서 꽃다발(별자리)이 놓일 자리를 미리 재 둔다. 그래야 접히는 동안 화면이 튀지 않는다.
+    const page = [...main.childNodes], top = scrollY, focused = document.activeElement; main.querySelector('.unroll')?.classList.remove('unroll'); leaveJar();
+    document.body.classList.add('with-jar'); main.replaceChildren(...closed); scrollTo(0, 0); room = picture.getBoundingClientRect(); main.replaceChildren(...page); document.body.classList.remove('with-jar'); scrollTo(0, top); focused?.focus({ preventScroll: true });
+  } else { show(...closed); hold(); document.body.classList.add('with-jar'); sky(true); }
+  jar = mine; document.body.prepend(view);
+  const fold = scene => {
+    mine.skip = button('건너뛰기', () => scene.settle(), 'skip-jar'); document.body.append(mine.skip); mine.skip.focus({ preventScroll: true });
+    papers.forEach(node => node.classList.add('here')); main.classList.add('landing'); document.body.classList.add('with-jar', 'jar-open');
+    scene.gather({
+      onFail: () => gift(given), targets: () => papers.map(placeOf),
+      onFade: index => papers[index].classList.add('fold'), onLift: index => papers[index].classList.remove('here', 'fold'),
+      onPage() { jar = null; show(...closed); jar = mine; sky(true); main.classList.remove('landing'); scrollTo(0, 0); },
+      onDone() { folding = false; const had = document.activeElement === mine.skip; mine.skip.remove(); document.body.classList.remove('jar-open'); hold(); if (had) open.focus({ preventScroll: true }); },
+    });
+  };
+  import('./jar.mjs').then(module => jar === mine && module.createJar(view, { gift: style, notes: received.map(note => ({ paper: PAPERS[note.color], pattern: PATTERN[note.color] })), name: `${who}에게`, ribbon: RIBBON[ribbonOf(id)], still: calm(), grips: calm() ? null : grips, onSound: play, seed: ribbonOf(id) * 97 + received.length, onSlow: flat, space: () => picture.isConnected ? picture.getBoundingClientRect() : room }))
+    .then(scene => { if (!scene) return; if (jar !== mine) return scene.stop(); mine.scene = scene; if (folding) fold(scene); view.classList.add('ready'); })
     .catch(flat);
 }
 function studentBoard({ board, me: self, students, received }, unroll = false) {
-  const jarOf = () => gift({ id: board.id, board, title: board.title, who: label(whose), received, exit: back, seen: () => remember(board.id), after: again => studentBoard(shown, again) });
+  const jarOf = again => gift({ id: board.id, board, title: board.title, who: label(whose), received, exit: back, seen: () => remember(board.id), after: unroll => studentBoard(shown, unroll) }, again);
   const mine = students.filter(student => student.note), written = mine.length, shared = board.kind === 'class', whose = shared ? students[0] ?? { number: 0, name: '우리 반' } : self;
   if (board.open) {
     if (received.length && !opened(board.id)) return jarOf();
-    return show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badge open' }, '공개됨'), h('h1', {}, board.title)), received.length > 0 && h('div', { className: 'actions' }, button(taleOf(board).again, jarOf), button('인쇄', () => print([{ title: board.title, who: label(whose), notes: received }])))),
+    return show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badge open' }, '공개됨'), h('h1', {}, board.title)), received.length > 0 && h('div', { className: 'actions' }, button(taleOf(board).again, () => jarOf(true)), button('인쇄', () => print([{ title: board.title, who: label(whose), notes: received }])))),
       received.length ? letters(label(whose), received, unroll, board)
         : h('div', { className: 'blank' }, art('empty'), h('p', {}, board.kind === 'some' ? '고른 친구에게 전해지는 롤링페이퍼예요. 내가 쓴 글은 잘 전해졌어요.' : '아직 열린 글이 없어요. 선생님께 말씀드려 주세요.')),
       written > 0 && h('details', {}, h('summary', {}, `내가 쓴 글 ${written}개`), h('div', { className: 'notes' }, mine.map(student => paper(student.note, h('p', { className: 'meta' }, `${label(student)}에게`))))));

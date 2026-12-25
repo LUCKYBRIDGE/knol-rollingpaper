@@ -44,50 +44,130 @@ function geometry() {
 }
 
 /**
- * 종이꽃: 같은 정사각형 종이의 귀퉁이 넷이 바깥 꽃잎, 변의 가운데 넷이 안쪽 꽃잎이 된다. 꽃의 얼굴은 +z 를 본다.
- * 줄마다 [가운데에서 나간 거리, 앞으로 나온 높이]이고, 꽃잎 등줄기와 꽃잎 사이 골을 따로 두어 접힌 주름을 만든다.
+ * 종이꽃: 정사각형 종이로 접은 백합이다. 종이 가운데가 꽃 밑, 네 귀퉁이가 꽃잎 끝이고 꽃의 얼굴은 +z 를 본다.
+ * 대각선(꽃잎 등줄기)과 그 양옆, 변의 가운데에 접힌 선이 있다. 꽃잎 사이 종이는 안으로 접혀 들어가 있다.
+ * 자리와 결은 모두 셰이더(lily)가 sheet 에서 구한다. position 에는 그 면의 가운데 방향을 담아, 접힌 선에서만 빛이 꺾이게 한다. 면은 늘어나지 않고 접힌 선에서만 꺾인다.
  */
-const PETALS = {
-  corner: [[0, -.3], [.13, -.22], [.28, -.03], [.44, .13], [.6, .21], [.74, .2], [.86, .11]],
-  middle: [[0, -.3], [.09, -.2], [.17, .02], [.23, .2], [.29, .35], [.35, .44], [.42, .47]],
-  valley: [[0, -.3], [.09, -.24], [.19, -.1], [.28, .03], [.34, .1], [.37, .13], [.385, .13]],
-};
+const PETAL = 16, RINGS = 22; // PETAL: 등줄기에서 옆 접힌 선까지의 각도
 function flower() {
-  const fold = [], flat = [], beat = [], AROUND = 48, OUT = 6, TAU = Math.PI * 2;
-  const point = (k, ring) => {
-    const angle = k / AROUND * TAU, from = ((k % 12) + 12) % 12, corner = Math.abs(from - 6) <= 3, off = Math.abs(corner ? from - 6 : from > 6 ? from - 12 : from) / 3;
-    const ridge = PETALS[corner ? 'corner' : 'middle'][ring], valley = PETALS.valley[ring], t = off ** (corner ? 2.7 : 2.2), lift = ring / OUT;
-    // 꽃잎은 등줄기가 살짝 접히고, 끝은 뾰족하게 모인다.
-    const r = ridge[0] + (valley[0] - ridge[0]) * t, z = ridge[1] + (valley[1] - ridge[1]) * t - (off === 0 ? .035 * lift : 0) + (corner ? 0 : .015);
-    const side = Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle))), on = ring / OUT * .5 / side;
-    return { at: [Math.cos(angle) * r, Math.sin(angle) * r, z], on: [Math.cos(angle) * on, Math.sin(angle) * on], w: lift };
-  };
-  const put = p => { fold.push(...p.at.map(value => value * SIZE * 1.55)); flat.push(...p.on); beat.push(2, p.w); };
-  for (let k = 0; k < AROUND; k += 1) for (let ring = 0; ring < OUT; ring += 1) {
-    const a = point(k, ring), b = point(k, ring + 1), c = point(k + 1, ring + 1), d = point(k + 1, ring);
-    if (ring) [a, b, d, b, c, d].forEach(put); else [a, b, c].forEach(put);
-  }
-  // 꽃술: 가운데서 솟은 가는 종이 띠와 둥근 머리. 종이가 펴질 때는 가운데 한 점으로 사라진다.
+  const at = [], flat = [], beat = [], TAU = Math.PI * 2, tuck = 45 - PETAL, steps = [0, tuck / 4, tuck / 2, tuck * .75, tuck, ...[1, 2, 3, 4].map(k => tuck + PETAL * k / 4)];
+  const rays = [0, 1, 2, 3].flatMap(k => [...steps.map(a => k * 90 + a), ...steps.slice(1, -1).reverse().map(a => k * 90 + 90 - a)]).map(a => a / 360 * TAU);
+  const put = (angle, ring, face) => { // 꽃잎이 말리기 시작하는 선에 면의 경계를 맞춘다.
+    const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle)), edge = .5 / Math.max(c, s), curl = Math.min(edge, .5 / (c + s)), half = RINGS / 2, far = ring < half ? curl * ring / half : curl + (edge - curl) * (ring - half) / half, x = Math.cos(angle) * far, y = Math.sin(angle) * far; at.push(Math.cos(face), Math.sin(face), 0); flat.push(x, y); beat.push(2, 0); };
+  rays.forEach((a, k) => { const b = rays[(k + 1) % rays.length] + (k + 1 === rays.length ? TAU : 0), c = (a + b) / 2; for (let ring = 0; ring < RINGS; ring += 1) { put(a, ring, c); put(a, ring + 1, c); put(b, ring + 1, c); if (ring) { put(a, ring, c); put(b, ring + 1, c); put(b, ring, c); } } });
+  // 꽃술: 가운데서 솟은 가는 종이 띠와 둥근 머리. 꽃잎이 풀릴 때 먼저 안으로 사라진다.
   for (let i = 0; i < 9; i += 1) {
-    const a = i / 9 * TAU + (i % 2) * .2, out = i % 3 ? .14 : .06, top = i % 3 ? .2 : .28, x = Math.cos(a), y = Math.sin(a), wide = .014, head = .034;
-    const root = [x * .02, y * .02, -.24], tip = [x * out, y * out, top], side = [-y, x], move = (p, k, up = 0) => [p[0] + side[0] * k, p[1] + side[1] * k, p[2] + up];
-    for (const at of [move(root, wide), move(tip, wide), move(tip, -wide), move(root, wide), move(tip, -wide), move(root, -wide), move(tip, head), move(tip, 0, head * 1.5), move(tip, -head), move(tip, -head), move(tip, 0, -head), move(tip, head)]) { fold.push(...at.map(value => value * SIZE * 1.55)); flat.push(0, 0); beat.push(3, 0); }
+    const a = i / 9 * TAU + (i % 2) * .2, out = i % 3 ? .085 : .035, top = i % 3 ? .4 : .45, x = Math.cos(a), y = Math.sin(a), wide = .007, head = .018;
+    const root = [x * .01, y * .01, .06], tip = [x * out, y * out, top], side = [-y, x], move = (p, k, up = 0) => [p[0] + side[0] * k, p[1] + side[1] * k, p[2] + up];
+    for (const spot of [move(root, wide), move(tip, wide), move(tip, -wide), move(root, wide), move(tip, -wide), move(root, -wide), move(tip, head), move(tip, 0, head * 1.5), move(tip, -head), move(tip, -head), move(tip, 0, -head), move(tip, head)]) { at.push(...spot); flat.push(0, 0); beat.push(3, 0); }
   }
   const shape = new BufferGeometry();
-  shape.setAttribute('position', new BufferAttribute(new Float32Array(fold), 3)); shape.setAttribute('sheet', new BufferAttribute(new Float32Array(flat), 2)); shape.setAttribute('beat', new BufferAttribute(new Float32Array(beat), 2));
+  shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('sheet', new BufferAttribute(new Float32Array(flat), 2)); shape.setAttribute('beat', new BufferAttribute(new Float32Array(beat), 2));
   shape.computeVertexNormals(); return shape;
 }
 
-const SHAPE = `
+/**
+ * 종이별: 글 종이를 세 번 반으로 접어 가는 띠를 만들고, 띠를 오각형으로 다섯 번 감은 뒤 옆을 눌러 부풀린 별이다.
+ * 펴질 때는 그 차례를 거꾸로 밟는다. 자리는 셰이더(paperStar)가 구하고, position 에는 감긴 마디 번호와 띠 겹의 가운데를 담는다.
+ */
+const BAND = .125, SIDE = BAND / Math.sin(Math.PI * .4), HOP = SIDE * 1.309017, SLANT = 1 / Math.tan(Math.PI * .4); // 띠 너비, 오각형 한 변, 마디 길이, 접는 선의 기울기
+function paperStarShape() {
+  const at = [], flat = [], beat = [];
+  const crease = (i, v) => (i <= -3 ? -.5 : i >= 3 ? .5 : Math.max(-.5, Math.min(.5, i * HOP + (i % 2 ? -1 : 1) * (v - BAND / 2) * SLANT))); // 짝수 선은 오른쪽으로, 홀수 선은 왼쪽으로 기운다.
+  for (let panel = 0; panel < 8; panel += 1) for (let k = -3; k < 3; k += 1) { // 별의 겉이 되는 겹(4번)만 촘촘하게 나눈다.
+    const ACROSS = panel === 4 ? 16 : 3, UP = panel === 4 ? 8 : 1;
+    const low = -.5 + panel * BAND, mirrored = panel % 2 === 1, point = (a, b) => { const y = low + BAND * b / UP, v = mirrored ? BAND * (1 - b / UP) : BAND * b / UP, l = crease(k, v), r = crease(k + 1, v); return [l + (r - l) * a / ACROSS, y]; };
+    for (let a = 0; a < ACROSS; a += 1) for (let b = 0; b < UP; b += 1) for (const [i, j] of [[a, b], [a + 1, b], [a + 1, b + 1], [a, b], [a + 1, b + 1], [a, b + 1]]) { at.push(k, low + BAND / 2, 0); flat.push(...point(i, j)); beat.push(4, 0); }
+  }
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('sheet', new BufferAttribute(new Float32Array(flat), 2)); shape.setAttribute('beat', new BufferAttribute(new Float32Array(beat), 2));
+  shape.computeVertexNormals(); return shape;
+}
+const STAR = `
+const float BAND = ${BAND}, HOP = ${HOP.toFixed(6)}, THIN = .0011, THICK = .0092, ROUND = ${(SIDE * .850651).toFixed(6)}; const vec2 HEART = vec2(${(HOP / 2).toFixed(6)}, ${(BAND - SIDE * .688191).toFixed(6)});
+// 띠를 가로지르는 i 번째 선을 축으로 접는다. way 는 접히는 쪽(오른쪽 1, 왼쪽 -1), high 는 겹친 두께만큼 띄운 축의 높이.
+vec3 wrap(vec3 p, float i, float way, float shut, float high){
+  high *= smoothstep(.8, 1., shut); // 두께는 다 접혔을 때만 둔다. 펴지는 동안 접힌 선이 벌어지지 않는다.
+  vec3 c = vec3(i * HOP, BAND * .5, high), d = normalize(vec3(mod(abs(i), 2.) > .5 ? -${SLANT.toFixed(6)} : ${SLANT.toFixed(6)}, 1., 0.)), r = p - c; float a = -way * shut * 3.14159265, k = cos(a), s = sin(a);
+  return c + r * k + cross(d, r) * s + d * dot(d, r) * (1. - k);
+}
+vec3 paperStar(vec2 sheet, vec2 cell, float open){
+  float part = cell.x, y0 = cell.y, flatten = smoothstep(.93, 1., open), ripple = smoothstep(.84, .95, open) * (1. - flatten);
+  // 1. 부푼 별이 납작한 오각형이 된다. 2. 감긴 띠가 바깥 마디부터 하나씩 풀린다. 3. 세 번 접은 띠가 작은 겹부터 책장처럼 펴진다.
+  float puff = 1. - smoothstep(0., .13, open);
+  #define TURN(a) (1. - smoothstep(a, a + .13, open))
+  vec3 high = vec3(.5, 1.5, 3.5) * THIN;
+  // 앞의 겹이 다 펴진 뒤에 다음 겹이 펴져야 종이가 찢어지지 않는다.
+  float o3 = 1. - smoothstep(.54, .67, open), o2 = 1. - smoothstep(.66, .80, open), o1 = 1. - smoothstep(.79, .95, open);
+  high *= smoothstep(vec3(.8), vec3(1.), vec3(o1, o2, o3)); vec3 p = vec3(sheet, 0.); float y1 = abs(y0), y2 = y1 > .25 ? .5 - y1 : y1, a, c, s; vec2 q;
+  if (y0 < 0.) { a = o1 * 3.14159265; c = cos(a); s = sin(a); q = vec2(p.y, p.z - high.x); p.y = q.x * c + q.y * s; p.z = high.x - q.x * s + q.y * c; }
+  if (y1 > .25) { a = o2 * 3.14159265; c = cos(a); s = sin(a); q = vec2(p.y - .25, p.z - high.y); p.y = .25 + q.x * c - q.y * s; p.z = high.y + q.x * s + q.y * c; }
+  if (y2 > .125) { a = o3 * 3.14159265; c = cos(a); s = sin(a); q = vec2(p.y - .125, p.z - high.z); p.y = .125 + q.x * c - q.y * s; p.z = high.z + q.x * s + q.y * c; }
+  if (part > 1.5) p = wrap(p, 2., 1., TURN(.17), THICK * 1.5);
+  if (part > .5) p = wrap(p, 1., 1., TURN(.34), THICK);
+  if (part < -2.5) p = wrap(p, -2., -1., TURN(.10), THICK * 3.);
+  if (part < -1.5) p = wrap(p, -1., -1., TURN(.25), THICK * 2.5);
+  if (part < -.5) p = wrap(p, 0., -1., TURN(.42), THICK * 1.5);
+  if (puff > 0.) { // 옆을 눌러 부풀린 별: 꼭짓점은 뾰족하게 남고 변의 가운데가 들어가며, 앞뒤가 볼록해진다.
+    vec2 r = (p.xy - HEART) / ROUND; float far = length(r), turn = mod(atan(r.x, -r.y) + .6283185, 1.2566371) - .6283185, edge = .809017 / cos(.6283185 - abs(turn)), rim = min(1., far / edge), tip = 1.16, dent = .60;
+    float star = tip * dent * .587785 / (dent * sin(.6283185 - abs(turn)) + tip * sin(abs(turn))), side = mod(abs(part), 2.) > .5 ? 1. : -1., inner = y0 > 0. && y0 < .125 ? 1. : .5; // 겉이 아닌 겹은 살짝 안으로 들인다.
+    vec2 to = (far > 1e-4 ? r / far * rim * star : r) * inner; p.xy = mix(p.xy, HEART + to * ROUND, puff); p.z = mix(p.z, p.z * mix(1., .3, rim * rim), puff) + puff * side * inner * (.5 * (1. - rim) + .04) * ROUND;
+  }
+  float free = smoothstep(.12, .55, open);
+  p.x -= HEART.x * (1. - free); p.y -= mix(HEART.y, .0625, free) + .0625 * (1. - o3) + .125 * (1. - o2) - .25 * (1. - o1); p.z -= THICK * (1. - free);
+  p.z += ripple * .035 * (abs(fract(sheet.y * 4. + .5) * 2. - 1.) - .5); // 접었던 자리가 물결처럼 남았다가 눌려 판판해진다.
+  return p * mix(4.2, 1., smoothstep(.06, .72, open));
+}`;
+
+const LILY = `
+const float DEG = .0174533, BETA = ${PETAL}. * DEG, TUCK = ${45 - PETAL}. * DEG;
+// 등줄기가 축에서 a 만큼 벌어졌을 때, 변의 가운데 선이 있을 수 있는 범위(가운데, 폭).
+vec2 reach(float a){ float x = cos(a), y = sin(a) * .70711; return vec2(atan(y, x), acos(min(1., .70711 / length(vec2(x, y))))); }
+vec3 lily(vec2 sheet, float open, float bloom, float sway){
+  float sx = sheet.x < 0. ? -1. : 1., sy = sheet.y < 0. ? -1. : 1.; vec2 on = abs(sheet); bool wide = on.x >= on.y; vec2 q = wide ? on : on.yx;
+  // 1. 말린 꽃잎이 하나씩 펴진다. 2. 마주 보는 꽃잎끼리 벌어지며 안에 접혀 있던 종이가 나온다. 3. 자국만 남고 판판해진다.
+  float order = sx > 0. ? (sy > 0. ? 0. : 2.) : (sy > 0. ? 3. : 1.), pair = sx * sy;
+  float uncurl = smoothstep(.0, .2, open - order * .055);
+  float first = mix(26., 78., smoothstep(.25, .8, open)), second = mix(26., 70., smoothstep(.36, .9, open)), last = smoothstep(.86, 1., open);
+  first = mix(first, 90., last) * DEG; second = mix(second, 90., last) * DEG;
+  vec2 ra = reach(first), rb = reach(second); float low = max(ra.x - ra.y, rb.x - rb.y), high = min(ra.x + ra.y, rb.x + rb.y);
+  float mid = low > high ? .5 * (low + high) : mix(low, high, mix(.29, .2, smoothstep(.4, .8, open))), tilt = pair > 0. ? first : second;
+  vec3 D = vec3(sin(tilt) * .70711, sin(tilt) * .70711, cos(tilt)), M = vec3(sin(mid), 0., cos(mid)), X = cross(D, M);
+  float k = dot(D, M), n = max(1e-5, 1. - k * k), a = (cos(BETA) - k * cos(TUCK)) / n, b = (cos(TUCK) - k * cos(BETA)) / n, c = sqrt(max(0., 1. - a * a - b * b - 2. * a * b * k) / n);
+  vec3 T = normalize(a * D + b * M + c * X), p; vec2 side = vec2(cos(TUCK), sin(TUCK));
+  if (q.y > q.x * side.y / side.x) p = T * ((q.x - q.y) * .70711 / sin(BETA)) + D * ((side.x * q.y - side.y * q.x) / sin(BETA)); else { float up = q.y / side.y; p = T * up + M * (q.x - up * side.x); }
+  // 꽃잎 말기: 등줄기를 따라 바깥으로 둥글게 휘고 양옆도 뒤로 살짝 말린다.
+  float u = (q.x + q.y) * .70711, s = u - .3536;
+  if (s > 0.) {
+    float bend = (1. - uncurl) * (mix(-1.6, 5.9, bloom) + sway * 5. * (.6 + .4 * sin(order * 2.1))) + uncurl * (1. - last) * .5, roll = (1. - uncurl) * bloom * 11. * smoothstep(0., .22, s);
+    if (abs(bend) < .02) bend = .02 * (1. - last) + .001;
+    vec3 E = vec3(.70711, .70711, 0.), F = vec3(-.70711, .70711, 0.), off = p - D * u; float along = dot(off, D), across = dot(off, F), thick = dot(off, vec3(E.xy * cos(tilt), -sin(tilt)));
+    float ang = tilt + bend * s; vec3 back = vec3(E.xy * cos(ang), -sin(ang));
+    if (roll > .01) { thick += (1. - cos(roll * across)) / roll; across = sin(roll * across) / roll; }
+    p = D * .3536 + E * ((cos(tilt) - cos(ang)) / bend) + vec3(0., 0., (sin(ang) - sin(tilt)) / bend) + F * across + back * thick + vec3(E.xy * sin(ang), cos(ang)) * along;
+  }
+  p = vec3((wide ? p.xy : p.yx) * vec2(sx, sy), p.z);
+  // 펴는 손에 눌린 종이의 잔 구김. 접힌 동안과 다 펴졌을 때는 없다.
+  p.z += .012 * sin(sheet.x * 17. + 1.) * sin(sheet.y * 13. + 2.) * smoothstep(.5, .85, open) * (1. - last);
+  p.z -= .24 * (1. - smoothstep(.3, .8, open));
+  return p * mix(2.05, 1., smoothstep(.15, .85, open));
+}
+vec3 lilyNormal(vec2 sheet, vec2 face, vec4 pose){
+  vec2 at = sheet + face * .004 - sheet * .01, x = face * .002, y = vec2(-x.y, x.x) * min(1., length(at) * 2.); vec3 o = lily(at, 1. - pose.x, pose.y, pose.z);
+  return normalize(cross(lily(at + x, 1. - pose.x, pose.y, pose.z) - o, lily(at + y, 1. - pose.x, pose.y, pose.z) - o));
+}`;
+
+const SHAPE = `${LILY}${STAR}
 attribute vec2 sheet; attribute vec2 beat; attribute vec4 pose; attribute vec4 paint;
 vec3 craneShape(){
   vec3 p = position; float w = beat.y;
   // 날개는 뿌리를 축으로 돌고, 끝으로 갈수록 조금 늦게 따라온다.
   float turn = pose.y * (.72 + .5 * w) + pose.z * w * w;
   float hinge = .06; vec2 q = vec2(p.y - .03, abs(p.z) - hinge);
-  if (beat.x > 1.5) { // 종이꽃: pose.y 만큼 피고, pose.z 만큼 꽃잎이 하늘거린다.
-    float shut = 1. - pose.y, curl = w * w; p.xy *= 1. - shut * .62 * smoothstep(0., .7, w); p.z += shut * .34 * curl + pose.z * curl * (.5 + .5 * sin(atan(p.y, p.x) * 4. + 1.));
-  } else if (beat.x != 0. && q.y > 0.) { float c = cos(turn), s = sin(turn); p.y = .03 + q.x * c + q.y * s; p.z = beat.x * (hinge + q.y * c - q.x * s); }
+  if (beat.x > 3.5) return paperStar(sheet, position.xy, 1. - pose.x);
+  if (beat.x > 2.5) { float gone = 1. - smoothstep(0., .22, 1. - pose.x); return vec3(p.xy * gone, p.z * gone - .24) * 2.05; }
+  if (beat.x > 1.5) return lily(sheet, 1. - pose.x, pose.y, pose.z);
+  if (beat.x != 0. && q.y > 0.) { float c = cos(turn), s = sin(turn); p.y = .03 + q.x * c + q.y * s; p.z = beat.x * (hinge + q.y * c - q.x * s); }
   float open = 1. - pose.x, edge = max(abs(sheet.x), abs(sheet.y)) * 2.;
   // 가운데가 먼저 펴지고 귀퉁이가 뒤따라 펴진다.
   float t = clamp(open * 1.5 - edge * .5, 0., 1.); t = t * t * (3. - 2. * t);
@@ -104,15 +184,17 @@ vec3 craneShape(){
   return p;
 }`;
 const PAPER = `
-varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom;
+const float BAND = ${BAND}, HOP = ${HOP.toFixed(6)};
+varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom; varying float vStar; varying vec2 vAt5; varying vec3 vEx, vEy, vEz;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + 1.), f.x), f.y); }
 float line(float x, float width){ float d = abs(fract(x) - .5), e = fwidth(x); return smoothstep(.5 - width - e, .5 - width + e, d); }`;
 
 function patch(material, paint) {
   material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SHAPE}\n${paint ? 'varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom;' : ''}`)
-      .replace('#include <begin_vertex>', `vec3 transformed = craneShape();${paint ? 'vSheet = sheet; vPaint = paint; vOpen = 1. - pose.x; vShow = min(1., pose.w); vBloom = beat.x > 2.5 ? 2. : beat.x > 1.5 ? 1. : 0.;' : ''}`);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SHAPE}\n${paint ? 'varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom; varying float vStar; varying vec2 vAt5; varying vec3 vEx, vEy, vEz;' : ''}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n if (beat.x > 1.5 && beat.x < 2.5) objectNormal = lilyNormal(sheet, position.xy, pose);')
+      .replace('#include <begin_vertex>', `vec3 transformed = craneShape();${paint ? 'vSheet = sheet; vPaint = paint; vOpen = 1. - pose.x; vShow = min(1., pose.w); vStar = beat.x > 3.5 ? 1. + pose.y : 0.; vAt5 = transformed.xy / (4.2 * ROUND); { mat3 turned = mat3(modelViewMatrix) * mat3(instanceMatrix); vEx = normalize(turned[0]); vEy = normalize(turned[1]); vEz = normalize(turned[2]); } vBloom = beat.x > 3.5 ? 0. : beat.x > 2.5 ? 2. : beat.x > 1.5 ? 1. : 0.;' : ''}`);
     if (!paint) return;
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PAPER}`)
       .replace('#include <color_fragment>', `
@@ -123,24 +205,33 @@ function patch(material, paint) {
         if (vPaint.a > .5 && vPaint.a < 1.5) tone = mix(tone, vec3(.77, .62, .2), .55 * line(on.y * 11., .035));
         if (vPaint.a > 1.5) tone = mix(tone, vec3(.86, .53, .31), .5 * max(line(on.x * 14., .04), line(on.y * 14., .04)));
         // 종이꽃은 가운데로 갈수록 색이 짙고, 꽃술 자리는 노랗다. 펴지면 사라진다.
-        if (vBloom > 1.5) tone = vec3(.98, .74, .2) * (.9 + .1 * fibre); else if (vBloom > .5) { float r = length(on), shutUp = 1. - vOpen; vec3 deep = tone * tone * vec3(1., .86, .9); tone = mix(tone, deep, shutUp * .75 * smoothstep(.42, .06, r)); tone = mix(tone, vec3(1.), shutUp * .28 * smoothstep(.34, .6, r)); float vein = line(atan(on.y, on.x) * 7.64, .03) * smoothstep(.1, .3, r); tone *= 1. - .05 * vein * shutUp; }
+        if (vBloom > 1.5) tone = vec3(.98, .74, .2) * (.9 + .1 * fibre); else if (vBloom > .5) { float r = length(on), shut = 1. - smoothstep(.1, .75, vOpen); vec3 deep = tone * tone * vec3(1., .86, .9); tone = mix(tone, deep, shut * .55 * smoothstep(.46, .14, r)); tone = mix(tone, vec3(1.), shut * .3 * smoothstep(.42, .68, r)); }
         // 접었던 자국: 종이 결이 눌려 조금 밝고 가장자리가 어둡다.
-        float a = abs(on.x), b = abs(on.y), d = min(min(a, b), abs(a - b) * .7071);
+        float a = abs(on.x), b = abs(on.y), d = min(min(a, b), abs(a - b) * .7071), mark = 0.;
+        if (vBloom > .5 && vBloom < 1.5) { // 백합의 접힌 선. 다 펴진 뒤에도 자국이 남는다.
+          float lo = min(a, b), hi = max(a, b), side = abs(lo * ${Math.cos((45 - PETAL) * Math.PI / 180).toFixed(5)} - hi * ${Math.sin((45 - PETAL) * Math.PI / 180).toFixed(5)}); d = min(d, side); float ridge = min((hi - lo) * .7071, 9.); mark = smoothstep(.007, 0., d) * smoothstep(.02, .06, hi); tone *= 1. + .05 * smoothstep(.02, .008, ridge) * smoothstep(.0, .008, ridge); tone *= 1. - .05 * smoothstep(.03, 0., side) * step(lo * ${Math.cos((45 - PETAL) * Math.PI / 180).toFixed(5)}, hi * ${Math.sin((45 - PETAL) * Math.PI / 180).toFixed(5)}); }
+        if (vStar > .5) { // 띠의 접힌 선(가로 일곱 줄)과 감았던 선(비스듬한 다섯 줄).
+          float row = on.y * 8., v = abs(fract(row * .5) * 2. - 1.); v = (1. - v) * BAND; float line1 = abs(fract(row + .5) - .5) / 8. + step(.47, b) * 9., i = floor(on.x / HOP + .5), slant = on.x - i * HOP - (mod(abs(i), 2.) > .5 ? -1. : 1.) * (v - BAND * .5) * ${SLANT.toFixed(5)}; d = min(line1, abs(slant) + step(2.5, abs(i)) * 9.); mark = .6 * smoothstep(.005, 0., line1) + .3 * smoothstep(.005, 0., abs(slant) + step(2.5, abs(i)) * 9.); }
         float bent = smoothstep(.012, .0, d); tone *= 1. - .07 * bent * (1. - .4 * vOpen);
         tone *= 1. - .1 * smoothstep(.485, .5, max(a, b)) * (1. - vOpen);
-        if (!gl_FrontFacing) tone = mix(tone, vec3(1., .985, .95), .5 * (1. - vOpen));
+        if (!gl_FrontFacing) tone = mix(tone, vec3(1., .985, .95), (vBloom > .5 ? .22 : vStar > .5 ? .18 : .5) * (1. - vOpen));
         diffuseColor.rgb = tone;`)
+      // 부푼 별의 면: 꼭짓점과 오목한 곳을 잇는 산과 골을 점마다 구해 또렷하게 꺾는다.
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        if (vStar > .5 && vOpen < .13) { float puff = 1. - smoothstep(0., .13, vOpen), turn = mod(atan(vAt5.x, -vAt5.y) + .6283185, 1.2566371) - .6283185, side = sign(turn), base = atan(vAt5.x, -vAt5.y) - turn, da = base + side * .6283185;
+          vec3 top = vec3(0., 0., .5), tip = vec3(sin(base), -cos(base), 0.) * 1.16 - top, dent = vec3(sin(da), -cos(da), 0.) * .60 - top, face = normalize(cross(tip, dent) * side); if (face.z < 0.) face = -face; face = normalize(face + vec3(vAt5 * .35, 0.));
+          float back = dot(vEz, normalize(vViewPosition)) < 0. ? -1. : 1.; normal = normalize(mix(normal, normalize(vEx * face.x + vEy * face.y + vEz * face.z * back), puff)); }`)
       // 얇은 종이는 뒤에서 온 빛이 조금 비친다.
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * mix(.14, .3, vOpen);`)
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n // 다 펴지면 화면의 글 종이와 같은 색이 된다.\n vec3 page = mix(sRGBTransferOETF(vec4(pow(vPaint.rgb, vec3(1. / 1.12)), 1.)).rgb, vec3(1.), .5); gl_FragColor.rgb = mix(gl_FragColor.rgb, page * (.975 + .03 * grain(vSheet * 60.)), .85 * smoothstep(.7, 1., vOpen));\n gl_FragColor = vec4(gl_FragColor.rgb * vShow, vShow);`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * mix(.14, .3, vOpen); if (vStar > .5) totalEmissiveRadiance += (diffuseColor.rgb * .75 + vec3(.25, .2, .1)) * (vStar - 1.);`)
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n // 다 펴지면 화면의 글 종이와 같은 색이 된다.\n vec3 page = mix(sRGBTransferOETF(vec4(pow(vPaint.rgb, vec3(1. / 1.12)), 1.)).rgb, vec3(1.), .5); page *= 1. - .09 * mark; bool lily = vBloom > .5 || vStar > .5; gl_FragColor.rgb = mix(gl_FragColor.rgb, page * (.975 + .03 * grain(vSheet * 60.)), .85 * smoothstep(lily ? .86 : .7, 1., vOpen));\n gl_FragColor = vec4(gl_FragColor.rgb * vShow, vShow);`);
   };
   material.customProgramCacheKey = () => `crane-${paint}`;
   return material;
 }
 
-/** 종이학(또는 종이꽃) 여럿을 한 번에 그린다. pose = [접힘, 날개 각도, 날개 끝 휘어짐, 보임], paint = [빨강, 초록, 파랑, 무늬]. */
+/** 종이학(또는 종이꽃, 종이별) 여럿을 한 번에 그린다. pose = [접힘, 날개 각도, 날개 끝 휘어짐, 보임], paint = [빨강, 초록, 파랑, 무늬]. */
 export function makeCranes(count, kind = 'crane') {
-  const mesh = new InstancedMesh(kind === 'flower' ? flower() : geometry(), patch(new MeshStandardMaterial({ roughness: .82, metalness: 0, side: DoubleSide, flatShading: true, blending: NoBlending }), true), count);
+  const mesh = new InstancedMesh(kind === 'flower' ? flower() : kind === 'star' ? paperStarShape() : geometry(), patch(new MeshStandardMaterial({ roughness: .82, metalness: 0, side: DoubleSide, flatShading: kind !== 'flower', blending: NoBlending }), true), count);
   mesh.customDepthMaterial = patch(new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide }), false);
   const pose = new InstancedBufferAttribute(new Float32Array(count * 4), 4), paint = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
   mesh.geometry.setAttribute('pose', pose); mesh.geometry.setAttribute('paint', paint);

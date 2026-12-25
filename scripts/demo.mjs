@@ -3,20 +3,21 @@
 //   /flower    학생: 종이꽃 꽃다발           /write/flower  꽃으로 접히는 글쓰기
 //   /tree      학생: 크리스마스 트리           /write/tree  장식으로 접히는 글쓰기
 //   /star      학생: 종이별 밤하늘           /write/star    별로 접히는 글쓰기      /guest/star    로그인 없이 보는 밤하늘
-//   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… 로 바꿀 수 있다
+//   /family    가족 롤링페이퍼             /surprise 열린 깜짝 편지(/surprise/later 열리기 전)   /manage 만든 사람의 관리   /member 일반 계정의 목록   /march 3월의 선생님
+//   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… HAND=round(serif, plain) 으로 바꿀 수 있다
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../docs/', import.meta.url)), port = Number(process.env.PORT ?? 8179), count = Number(process.env.NOTES ?? 12);
+const root = fileURLToPath(new URL('../docs/', import.meta.url)), port = Number(process.env.PORT ?? 8179), count = Number(process.env.NOTES ?? 12), HAND = process.env.HAND ?? 'pen';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const WORDS = ['급식 당번 바꿔 줘서 고마워!', '같이 줄넘기 연습해서 즐거웠어', '운동회 때 끝까지 뛰는 모습이 멋있었어.', '발표할 때 제일 먼저 웃어 줘서 용기가 났어.\n나도 다른 친구가 발표할 때 그렇게 해 줄게.', '너는 모르는 문제를 끝까지 설명해 주는 친구야. 네 덕분에 분수가 쉬워졌어!', '네 그림 볼 때마다 기분이 좋아져. 내년에도 많이 그려 줘.', '넘어졌을 때 보건실까지 같이 가 줘서 정말 고마웠어.', '내년에도 같이 축구하자!'];
 const NAMES = ['가온', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', '자람', '차오름', '하늘', '한별'];
 const students = NAMES.map((name, i) => ({ id: `s${i + 1}`, number: i + 1, name }));
 const OPEN = '11111111-1111-4111-8111-111111111111', WRITING = '22222222-2222-4222-8222-222222222222';
 const TOGETHER = '33333333-3333-4333-8333-333333333334', BIRTHDAY = '44444444-4444-4444-8444-444444444440', CLASS = { id: 'class', number: 0, name: '우리 반' };
-const FLOWER = '55555555-5555-4555-8555-555555555552', LOOK = { gift: 'crane', dates: false, look: 'wood', order: 'mixed', decorate: true, length: 500 };
+const FLOWER = '55555555-5555-4555-8555-555555555552', LOOK = { gift: 'crane', dates: false, look: 'wood', order: 'mixed', decorate: true, length: 500, hand: HAND };
 let serial = 0;
 const note = (from, to, body, color, status) => ({ id: `n${(serial += 1)}`, revision: 1, from, to, body, color, status, showDate: null, updatedAt: Date.now() - (serial % 9) * 864e5, stickers: [[0, 11], [], [8, 1, 3], [6], [], [12, 2]][serial % 6] });
 const boards = new Map([
@@ -42,8 +43,48 @@ const full = ({ board, notes, blocked = [] }, teaches) => teaches ? { teaches, s
   : { teaches, stickers: true, board: { ...board, blocked: blocked.includes('s1') }, me: students[0], students: receivers(board).filter(s => s.id !== 's1').map(s => { const mine = notes.find(n => n.from === 's1' && n.to === s.id); return { ...s, note: mine ? { body: mine.body, color: mine.color, status: mine.status, stickers: mine.stickers } : null }; }), received: board.open ? notes.filter(n => (n.to === 's1' || n.to === 'class') && n.status === 'approved').map(n => ({ id: n.id, body: n.body, color: n.color, stickers: n.stickers, teacher: n.from === null, ...day(n, board) })) : [] };
 const row = ({ board, notes }, teaches) => teaches ? { ...board, notes: notes.length, waiting: notes.filter(n => n.status === 'waiting').length } : { ...board, written: notes.filter(n => n.from === 's1').length, returned: notes.filter(n => n.from === 's1' && n.status === 'returned').length };
 
+// 가족 롤링페이퍼. 서버(server/rolling/papers.ts)와 같은 모양으로 답한다.
+const DAY = 864e5, FAMILY = { gift: 'flower', dates: true, look: 'blossom', order: 'oldest', decorate: true, length: 500, hand: HAND };
+const HOME = [['큰딸', '엄마, 도시락 뚜껑에 써 주던 짧은 편지 덕분에 점심시간이 기다려졌어요. 생신 축하드려요!', 1], ['민준', '할머니랑 만든 만두가 세상에서 제일 맛있어요. 다음 방학에도 같이 만들어요!', 0], ['막내아들', '무뚝뚝해서 말은 못 했지만 늘 고맙습니다.\n올해는 가고 싶다던 바다에 꼭 같이 가요. 제가 운전할게요.', 2], ['며느리', '처음 인사드린 날 손을 꼭 잡아 주셔서 마음이 놓였어요. 오래오래 건강하세요.', 4], ['서연', '할머니 사랑해요', 3], ['이모', '언니, 시장에서 같이 호떡 사 먹던 때가 엊그제 같네. 생일 축하해!', 5]];
+const papers = new Map();
+const paperOf = (serial, title, more, notes = HOME) => { const id = `cccccccc-cccc-4ccc-8ccc-00000000000${serial}`; papers.set(id, { id, manage: 'demo-manage-key-demo-0', link: `demo-family-demo-link${serial}`, title, guidance: '함께한 일 가운데 기억에 남는 일을 하나씩 써 주세요.', opensAt: null, locked: false, options: { ...FAMILY }, createdAt: Date.now(), expiresAt: Date.now() + 100 * DAY, owned: false, keep: null, ...more, notes: notes.map(([by, body, color], i) => ({ id: `dddddddd-dddd-4ddd-8ddd-0000000000${serial}${i}`, by, body, color, stickers: [[11], [], [5, 12], [3], [0, 0, 0], []][i % 6], at: Date.now() - (6 - i) * DAY })) }); };
+paperOf(1, '할머니, 생신 축하드려요', {}); paperOf(2, '엄마 아빠, 고마워요', { opensAt: Date.now() - 1000, options: { ...FAMILY, gift: 'star', look: 'night' } }); paperOf(3, '두 사람의 시작을 축하해', { opensAt: Date.now() + 3 * DAY });
+paperOf(4, '올해 우리 가족', { owned: true, expiresAt: null, options: { ...FAMILY, gift: 'tree', look: 'wood' } }); paperOf(5, '아버지, 응원할게요', { owned: true, march: true, options: { ...FAMILY, gift: 'crane' } });
+const APRIL = Date.parse('2027-04-01T00:00:00+09:00');
+const paperFace = one => ({ title: one.title, guidance: one.guidance, opensAt: one.opensAt, hidden: one.opensAt > Date.now(), locked: one.locked, options: one.options, createdAt: one.createdAt, expiresAt: one.expiresAt });
+const paperNotes = one => one.notes.map(({ id, by, body, color, stickers, at }) => ({ id, by, body, color, stickers, ...(one.options.dates ? { date: new Date(at + 9 * 36e5).toISOString().slice(0, 10) } : {}) }));
+const face = one => ({ paper: paperFace(one), count: one.notes.length, most: 100, notes: one.opensAt > Date.now() ? null : paperNotes(one) });
+const deskOf = one => ({ paper: { id: one.id, ...paperFace(one), link: one.link, owned: one.owned, keep: one.keep }, most: 100, notes: paperNotes(one) });
+function family(path, body, role) {
+  const visit = /^\/family\/([\w-]{22})(?:\/(note|erase))?$/.exec(path);
+  if (visit) {
+    const one = [...papers.values()].find(p => p.link === visit[1]); if (!one) return null;
+    const old = one.notes.find(n => n.id === body?.id);
+    if (visit[2] === 'erase') one.notes = one.notes.filter(n => n !== old);
+    else if (visit[2]) { const { name: by, body: text, color, stickers } = body; if (old) Object.assign(old, { by, body: text, color, stickers }); else one.notes.push({ id: body.id, by, body: text, color, stickers, at: Date.now() }); }
+    return face(one);
+  }
+  const teaches = role !== 'member', mine = () => [...papers.values()].filter(one => one.owned && (role === 'march') === !!one.march);
+  if (path === '/papers' && !body) return { limit: teaches ? 40 : 2, held: mine().length + (teaches ? boards.size : 0), papers: mine().map(one => ({ id: one.id, ...paperFace(one), notes: one.notes.length, keep: one.keep })) };
+  if (path === '/papers') { const { id, manage, options, ...rest } = body; if (!papers.has(id)) papers.set(id, { id, manage, link: `new-${id.slice(0, 18)}`, locked: false, ...rest, options: { ...FAMILY, ...options }, createdAt: Date.now(), expiresAt: manage ? Date.now() + 100 * DAY : null, owned: !manage, keep: null, notes: [] }); return deskOf(papers.get(id)); }
+  const [, , id, action] = path.split('/'), one = papers.get(id); if (!one) return null;
+  const { manage: _, options, ...rest } = body;
+  if (action === 'update') { Object.assign(one, rest); Object.assign(one.options, options); }
+  if (action === 'lock') one.locked = body.locked;
+  if (action === 'open') one.opensAt = Date.now();
+  if (action === 'relink') one.link = `re-${id.slice(-12)}-${String(Date.now()).slice(-6)}`;
+  if (action === 'remove') one.notes = one.notes.filter(n => n.id !== body.note);
+  if (action === 'claim') Object.assign(one, { owned: true, expiresAt: null });
+  if (action === 'keep') Object.assign(one, body.keep ? { expiresAt: APRIL + 366 * DAY, keep: { can: false, undo: true } } : { expiresAt: APRIL, keep: { can: true, undo: false } });
+  if (action === 'delete') { papers.delete(id); return { deleted: true }; }
+  return deskOf(one);
+}
+Object.assign(papers.get('cccccccc-cccc-4ccc-8ccc-000000000005'), { expiresAt: APRIL, keep: { can: true, undo: false } });
+/** 3월의 선생님에게는 보관을 신청하지 않은 종이가 곧 지워진다. */
+const season = (board, role) => ({ expiresAt: board.expiresAt ?? APRIL, keep: board.keep?.undo ? board.keep : { can: role === 'march', undo: false } });
 const linked = token => [...boards.values()].find(one => one.board.link === token);
 function answer(path, body, role) {
+  if (/^\/(papers|family)/.test(path)) return family(path, body, role);
   const visit = /^\/guest\/([\w-]{22})(\/note)?$/.exec(path);
   if (visit) {
     const one = linked(visit[1]); if (!one) return null;
@@ -51,13 +92,14 @@ function answer(path, body, role) {
     const { board, notes } = one, { id, link: _, targets, ...open } = board;
     return { stickers: true, board: open, students: receivers(board), received: board.open && board.kind === 'class' ? notes.filter(n => n.status === 'approved').map(n => ({ id: n.id, body: n.body, color: n.color, stickers: n.stickers, teacher: n.from === null && !n.guest })) : null };
   }
-  const teaches = role === 'teacher';
-  if (path === '/session') return role === 'guest' ? { signedIn: false } : { signedIn: true, role: teaches ? 'teacher' : 'student', personId: `demo-${role}`, ...(teaches ? { name: '하늘 선생님' } : { number: 1, name: '가온' }) };
+  const teaches = role === 'teacher' || role === 'march';
+  if (path === '/session') return role === 'guest' ? { signedIn: false } : role === 'member' ? { signedIn: false, member: true, personId: 'demo-member', name: '하늘' } : { signedIn: true, role: teaches ? 'teacher' : 'student', personId: `demo-${role}`, ...(teaches ? { name: '하늘 선생님' } : { number: 1, name: '가온' }) };
   if (path === '/boards' && body) { boards.set(body.id, { board: { id: body.id, title: body.title, guidance: body.guidance, open: false, opensAt: body.opensAt, kind: body.kind ?? 'each', targets: body.targets ?? [], auto: body.auto, named: body.named, link: body.guest ? 'demo-link-demo-link-00' : null, options: { ...LOOK, ...body.options } }, notes: [] }); return {}; }
-  if (path === '/boards') return { boards: [...boards.values()].reverse().map(one => row(one, teaches)), teaches, className: '5학년 1반', ...(teaches ? { students } : {}) };
+  if (path === '/boards') return { boards: [...boards.values()].reverse().map(one => ({ ...row(one, teaches), ...(teaches ? season(one.board, role) : {}) })), teaches, className: '5학년 1반', ...(teaches ? { students } : {}) };
   const [, , id, action] = path.split('/'), one = boards.get(id); if (!one) return null;
   if (action === 'update') { const { guest, options, ...rest } = body; Object.assign(one.board.options, options); Object.assign(one.board, rest, { open: false }); if (guest !== undefined) one.board.link = guest ? one.board.link ?? 'demo-link-demo-link-00' : null; }
   if (action === 'lock') one.board.locked = body.locked;
+  if (action === 'keep') Object.assign(one.board, { expiresAt: APRIL + (body.keep ? 366 * DAY : 0), keep: { can: !body.keep, undo: body.keep } });
   if (action === 'block') one.blocked = body.blocked ? [...(one.blocked ?? []), body.to] : (one.blocked ?? []).filter(id => id !== body.to);
   if (action === 'open') { one.board.open = true; Object.assign(one.board.options, body.options); }
   if (action === 'date') one.notes.find(n => n.id === body.note).showDate = body.shown;
@@ -70,9 +112,9 @@ function answer(path, body, role) {
     else if (old) Object.assign(old, { body: body.body, stickers: body.stickers ?? [], color: body.color, status: teaches ? 'approved' : 'waiting', updatedAt: Date.now(), revision: old.revision + 1 });
     else one.notes.push({ ...note(from, body.to, body.body, body.color, teaches ? 'approved' : 'waiting'), stickers: body.stickers ?? [] });
   }
-  return { ...full(one, teaches), skipped };
+  const data = full(one, teaches); return { ...data, skipped, ...(teaches ? { board: { ...data.board, ...season(one.board, role) } } : {}) };
 }
-const DOORS = { '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/tree': ['student', `#/b/${XMAS}`], '/write/tree': ['student', `#/b/${GIFT}`], '/write/star': ['student', `#/b/${EVE}`], '/star': ['student', `#/b/${STAR}`], '/guest/star': ['guest', '#/g/demo-link-demo-link-01'], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'] };
+const DOORS = { '/family': ['guest', '#/f/demo-family-demo-link1'], '/surprise': ['guest', '#/f/demo-family-demo-link2'], '/surprise/later': ['guest', '#/f/demo-family-demo-link3'], '/manage': ['guest', '#/m/cccccccc-cccc-4ccc-8ccc-000000000001.demo-manage-key-demo-0'], '/member': ['member', '#/'], '/march': ['march', '#/'], '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/tree': ['student', `#/b/${XMAS}`], '/write/tree': ['student', `#/b/${GIFT}`], '/write/star': ['student', `#/b/${EVE}`], '/star': ['student', `#/b/${STAR}`], '/guest/star': ['guest', '#/g/demo-link-demo-link-01'], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'] };
 createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname), role = /demo=(\w+)/.exec(request.headers.cookie ?? '')?.[1] ?? 'student';
   try {

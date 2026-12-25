@@ -1,6 +1,6 @@
 // 종이학: 정사각형 종이 한 장이 그대로 접힌 모양이다. 네 귀퉁이가 머리·날개·꼬리·날개가 된다.
 // 꼭짓점마다 '펼친 자리'와 '접힌 자리'를 함께 두고 그 사이를 움직여, 날아온 학이 그대로 글 종이로 펼쳐진다.
-import { BufferAttribute, BufferGeometry, DoubleSide, InstancedBufferAttribute, InstancedMesh, MeshDepthMaterial, MeshStandardMaterial, NoBlending, RGBADepthPacking } from './vendor/three.mjs';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, MeshDepthMaterial, MeshStandardMaterial, NoBlending, RGBADepthPacking } from './vendor/three.mjs';
 
 const SIZE = .6, STEPS = 4;
 /** [접힌 자리 x, y, z] · 앞은 +x, 위는 +y, 날개는 ±z. a 는 앞쪽(또는 왼쪽) 모서리, b 는 그 반대쪽. */
@@ -119,6 +119,30 @@ vec3 paperStar(vec2 sheet, vec2 cell, float open){
   return p * mix(4.2, 1., smoothstep(.06, .72, open));
 }`;
 
+/**
+ * 주름 종이공: 종이를 가로로 반 접고, 세로로 잘게 주름을 잡아 둥글게 만 뒤 위아래를 오므린 장식이다.
+ * 오므린 끝이 풀리고 → 말린 종이가 펴지고 → 주름이 펴지고 → 반 접힌 종이가 열린다. 자리는 셰이더(paperBall)가 구하고 position.y 에는 접힌 쪽을 담는다.
+ */
+const PLEATS = 16;
+function paperBallShape() {
+  const at = [], flat = [], beat = [], ACROSS = PLEATS * 2, UP = 24;
+  for (let a = 0; a < ACROSS; a += 1) for (let b = 0; b < UP; b += 1) for (const [i, j] of [[a, b], [a + 1, b], [a + 1, b + 1], [a, b], [a + 1, b + 1], [a, b + 1]]) { at.push(0, b < UP / 2 ? -1 : 1, 0); flat.push(i / ACROSS - .5, j / UP - .5); beat.push(5, 0); }
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('sheet', new BufferAttribute(new Float32Array(flat), 2)); shape.setAttribute('beat', new BufferAttribute(new Float32Array(beat), 2));
+  shape.computeVertexNormals(); return shape;
+}
+const BALL = `
+vec3 paperBall(vec2 sheet, float half2, float open){
+  float pinch = 1. - smoothstep(.0, .26, open), curl = 1. - smoothstep(.16, .60, open), shut = 1. - smoothstep(.70, .93, open), flatten = smoothstep(.90, 1., open), pleat = mix(.10, 1., 1. - smoothstep(.48, .74, open)) * (1. - flatten);
+  float m = abs(sheet.y) - .25, bend = max(.001, pinch * 6.2831853), up = sin(bend * m) / bend, drop = (1. - cos(bend * m)) / bend, turn = max(.002, curl * 6.2831853), round = 1. / turn, a = sheet.x * turn;
+  float ridge = abs(fract(sheet.x * ${PLEATS}. + .5) * 2. - 1.) - .5, deep = ridge * .030 * pleat * (1. - .55 * pinch * smoothstep(.12, .25, abs(m))) + half2 * .0022 * smoothstep(.0, .3, shut) - drop;
+  vec3 p = vec3((round + deep) * sin(a), up, deep * cos(a) - 2. * round * sin(a * .5) * sin(a * .5) + round * smoothstep(.55, 1., curl));
+  // 반 접힌 뒷장은 접힌 선을 축으로 열린다.
+  if (half2 < 0.) { float w = shut * 3.14159265, y = -(up + .25), z = p.z; p.y = y * cos(w) - .25; p.z = z + y * sin(w); }
+  p.y += .25 * (1. - shut);
+  return p * mix(2.6, 1., smoothstep(.10, .72, open));
+}`;
+
 const LILY = `
 const float DEG = .0174533, BETA = ${PETAL}. * DEG, TUCK = ${45 - PETAL}. * DEG;
 // 등줄기가 축에서 a 만큼 벌어졌을 때, 변의 가운데 선이 있을 수 있는 범위(가운데, 폭).
@@ -157,13 +181,14 @@ vec3 lilyNormal(vec2 sheet, vec2 face, vec4 pose){
   return normalize(cross(lily(at + x, 1. - pose.x, pose.y, pose.z) - o, lily(at + y, 1. - pose.x, pose.y, pose.z) - o));
 }`;
 
-const SHAPE = `${LILY}${STAR}
-attribute vec2 sheet; attribute vec2 beat; attribute vec4 pose; attribute vec4 paint;
+const SHAPE = `${LILY}${STAR}${BALL}
+attribute vec2 sheet; attribute vec2 beat; attribute vec4 pose; attribute vec4 paint; attribute float gloss;
 vec3 craneShape(){
   vec3 p = position; float w = beat.y;
   // 날개는 뿌리를 축으로 돌고, 끝으로 갈수록 조금 늦게 따라온다.
   float turn = pose.y * (.72 + .5 * w) + pose.z * w * w;
   float hinge = .06; vec2 q = vec2(p.y - .03, abs(p.z) - hinge);
+  if (beat.x > 4.5) return paperBall(sheet, position.y, 1. - pose.x);
   if (beat.x > 3.5) return paperStar(sheet, position.xy, 1. - pose.x);
   if (beat.x > 2.5) { float gone = 1. - smoothstep(0., .22, 1. - pose.x); return vec3(p.xy * gone, p.z * gone - .24) * 2.05; }
   if (beat.x > 1.5) return lily(sheet, 1. - pose.x, pose.y, pose.z);
@@ -185,16 +210,16 @@ vec3 craneShape(){
 }`;
 const PAPER = `
 const float BAND = ${BAND}, HOP = ${HOP.toFixed(6)};
-varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom; varying float vStar; varying vec2 vAt5; varying vec3 vEx, vEy, vEz;
+varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom; varying float vStar; varying vec2 vAt5; varying vec3 vEx, vEy, vEz; varying float vGloss, vBall;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + 1.), f.x), f.y); }
 float line(float x, float width){ float d = abs(fract(x) - .5), e = fwidth(x); return smoothstep(.5 - width - e, .5 - width + e, d); }`;
 
 function patch(material, paint) {
   material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SHAPE}\n${paint ? 'varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom; varying float vStar; varying vec2 vAt5; varying vec3 vEx, vEy, vEz;' : ''}`)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SHAPE}\n${paint ? 'varying vec2 vSheet; varying vec4 vPaint; varying float vOpen; varying float vShow; varying float vBloom; varying float vStar; varying vec2 vAt5; varying vec3 vEx, vEy, vEz; varying float vGloss, vBall;' : ''}`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n if (beat.x > 1.5 && beat.x < 2.5) objectNormal = lilyNormal(sheet, position.xy, pose);')
-      .replace('#include <begin_vertex>', `vec3 transformed = craneShape();${paint ? 'vSheet = sheet; vPaint = paint; vOpen = 1. - pose.x; vShow = min(1., pose.w); vStar = beat.x > 3.5 ? 1. + pose.y : 0.; vAt5 = transformed.xy / (4.2 * ROUND); { mat3 turned = mat3(modelViewMatrix) * mat3(instanceMatrix); vEx = normalize(turned[0]); vEy = normalize(turned[1]); vEz = normalize(turned[2]); } vBloom = beat.x > 3.5 ? 0. : beat.x > 2.5 ? 2. : beat.x > 1.5 ? 1. : 0.;' : ''}`);
+      .replace('#include <begin_vertex>', `vec3 transformed = craneShape();${paint ? 'vSheet = sheet; vPaint = paint; vOpen = 1. - pose.x; vShow = min(1., pose.w); vGloss = gloss; vBall = beat.x > 4.5 ? 1. : 0.; vStar = beat.x > 3.5 ? 1. + pose.y : 0.; vAt5 = transformed.xy / (4.2 * ROUND); { mat3 turned = mat3(modelViewMatrix) * mat3(instanceMatrix); vEx = normalize(turned[0]); vEy = normalize(turned[1]); vEz = normalize(turned[2]); } vBloom = beat.x > 3.5 ? 0. : beat.x > 2.5 ? 2. : beat.x > 1.5 ? 1. : 0.;' : ''}`);
     if (!paint) return;
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PAPER}`)
       .replace('#include <color_fragment>', `
@@ -210,15 +235,20 @@ function patch(material, paint) {
         float a = abs(on.x), b = abs(on.y), d = min(min(a, b), abs(a - b) * .7071), mark = 0.;
         if (vBloom > .5 && vBloom < 1.5) { // 백합의 접힌 선. 다 펴진 뒤에도 자국이 남는다.
           float lo = min(a, b), hi = max(a, b), side = abs(lo * ${Math.cos((45 - PETAL) * Math.PI / 180).toFixed(5)} - hi * ${Math.sin((45 - PETAL) * Math.PI / 180).toFixed(5)}); d = min(d, side); float ridge = min((hi - lo) * .7071, 9.); mark = smoothstep(.007, 0., d) * smoothstep(.02, .06, hi); tone *= 1. + .05 * smoothstep(.02, .008, ridge) * smoothstep(.0, .008, ridge); tone *= 1. - .05 * smoothstep(.03, 0., side) * step(lo * ${Math.cos((45 - PETAL) * Math.PI / 180).toFixed(5)}, hi * ${Math.sin((45 - PETAL) * Math.PI / 180).toFixed(5)}); }
-        if (vStar > .5) { // 띠의 접힌 선(가로 일곱 줄)과 감았던 선(비스듬한 다섯 줄).
+        if (vBall > .5) { d = min(b, abs(fract(on.x * ${PLEATS * 2}. + .5) - .5) / ${PLEATS * 2}.); mark = .55 * smoothstep(.004, 0., d); }
+        else if (vStar > .5) { // 띠의 접힌 선(가로 일곱 줄)과 감았던 선(비스듬한 다섯 줄).
           float row = on.y * 8., v = abs(fract(row * .5) * 2. - 1.); v = (1. - v) * BAND; float line1 = abs(fract(row + .5) - .5) / 8. + step(.47, b) * 9., i = floor(on.x / HOP + .5), slant = on.x - i * HOP - (mod(abs(i), 2.) > .5 ? -1. : 1.) * (v - BAND * .5) * ${SLANT.toFixed(5)}; d = min(line1, abs(slant) + step(2.5, abs(i)) * 9.); mark = .6 * smoothstep(.005, 0., line1) + .3 * smoothstep(.005, 0., abs(slant) + step(2.5, abs(i)) * 9.); }
         float bent = smoothstep(.012, .0, d); tone *= 1. - .07 * bent * (1. - .4 * vOpen);
         tone *= 1. - .1 * smoothstep(.485, .5, max(a, b)) * (1. - vOpen);
         if (!gl_FrontFacing) tone = mix(tone, vec3(1., .985, .95), (vBloom > .5 ? .22 : vStar > .5 ? .18 : .5) * (1. - vOpen));
+        // 걸려 있는 장식은 빛나는 유리와 금속처럼 보인다. 광택이 걷히면 종이다.
+        tone = mix(tone, tone * tone * tone * 1.05, vGloss * .85);
         diffuseColor.rgb = tone;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .17, vGloss);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = .62 * vGloss;')
       // 부푼 별의 면: 꼭짓점과 오목한 곳을 잇는 산과 골을 점마다 구해 또렷하게 꺾는다.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        if (vStar > .5 && vOpen < .13) { float puff = 1. - smoothstep(0., .13, vOpen), turn = mod(atan(vAt5.x, -vAt5.y) + .6283185, 1.2566371) - .6283185, side = sign(turn), base = atan(vAt5.x, -vAt5.y) - turn, da = base + side * .6283185;
+        if (vStar > .5 && vBall < .5 && vOpen < .13) { float puff = 1. - smoothstep(0., .13, vOpen), turn = mod(atan(vAt5.x, -vAt5.y) + .6283185, 1.2566371) - .6283185, side = sign(turn), base = atan(vAt5.x, -vAt5.y) - turn, da = base + side * .6283185;
           vec3 top = vec3(0., 0., .5), tip = vec3(sin(base), -cos(base), 0.) * 1.16 - top, dent = vec3(sin(da), -cos(da), 0.) * .60 - top, face = normalize(cross(tip, dent) * side); if (face.z < 0.) face = -face; face = normalize(face + vec3(vAt5 * .35, 0.));
           float back = dot(vEz, normalize(vViewPosition)) < 0. ? -1. : 1.; normal = normalize(mix(normal, normalize(vEx * face.x + vEy * face.y + vEz * face.z * back), puff)); }`)
       // 얇은 종이는 뒤에서 온 빛이 조금 비친다.
@@ -231,10 +261,20 @@ function patch(material, paint) {
 
 /** 종이학(또는 종이꽃, 종이별) 여럿을 한 번에 그린다. pose = [접힘, 날개 각도, 날개 끝 휘어짐, 보임], paint = [빨강, 초록, 파랑, 무늬]. */
 export function makeCranes(count, kind = 'crane') {
-  const mesh = new InstancedMesh(kind === 'flower' ? flower() : kind === 'star' ? paperStarShape() : geometry(), patch(new MeshStandardMaterial({ roughness: .82, metalness: 0, side: DoubleSide, flatShading: kind !== 'flower', blending: NoBlending }), true), count);
+  const mesh = new InstancedMesh(kind === 'flower' ? flower() : kind === 'star' ? paperStarShape() : kind === 'ball' ? paperBallShape() : geometry(), patch(new MeshStandardMaterial({ roughness: .82, metalness: 0, side: DoubleSide, flatShading: kind !== 'flower', blending: NoBlending }), true), count);
   mesh.customDepthMaterial = patch(new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide }), false);
   const pose = new InstancedBufferAttribute(new Float32Array(count * 4), 4), paint = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
+  const gloss = new InstancedBufferAttribute(new Float32Array(count), 1); mesh.geometry.setAttribute('gloss', gloss);
   mesh.geometry.setAttribute('pose', pose); mesh.geometry.setAttribute('paint', paint);
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
-  return { mesh, pose, paint };
+  return { mesh, pose, paint, gloss };
+}
+
+/** 모양이 섞인 여럿. kinds[i] 가 i 번째의 모양이고, 쓰는 방법은 makeCranes 와 같다. */
+export function makeMixed(kinds) {
+  const sets = {}, seat = kinds.map(kind => { const set = sets[kind] ??= { size: 0 }; return [kind, set.size++]; }), group = new Group();
+  for (const [kind, set] of Object.entries(sets)) { Object.assign(set, makeCranes(set.size, kind)); group.add(set.mesh); }
+  const all = Object.values(sets), relay = name => ({ setXYZW: (i, ...four) => sets[seat[i][0]][name].setXYZW(seat[i][1], ...four), setX: (i, one) => sets[seat[i][0]][name].setX(seat[i][1], one), set needsUpdate(on) { all.forEach(set => { set[name].needsUpdate = on; }); } });
+  group.setMatrixAt = (i, matrix) => sets[seat[i][0]].mesh.setMatrixAt(seat[i][1], matrix); group.instanceMatrix = { set needsUpdate(on) { all.forEach(set => { set.mesh.instanceMatrix.needsUpdate = on; }); } };
+  return { mesh: group, pose: relay('pose'), paint: relay('paint'), gloss: relay('gloss') };
 }

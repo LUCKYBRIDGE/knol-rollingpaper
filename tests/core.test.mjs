@@ -55,5 +55,5 @@ test('받는 학생에게는 고른 차례와 보이기로 한 날짜만 간다'
   assert.equal(dayOf(at), '2026-12-25'); assert.equal(dayText('2026-01-05'), '2026년 1월 5일');
   assert.deepEqual(see(undefined), [['a', undefined], ['b', undefined], ['c', '2026-12-25']]);
   assert.deepEqual(see({ order: 'oldest', dates: true }), [['c', '2026-12-25'], ['b', '2026-12-26'], ['a', undefined]]); assert.deepEqual(see({ order: 'newest' }).map(([id]) => id), ['a', 'b', 'c']);
-  assert.equal(lookOf({}).gift, 'crane'); assert.deepEqual(Object.keys(GIFTS), ['crane', 'flower', 'star']); assert.equal(lookOf({ options: { gift: 'flower' } }).length, 500);
+  assert.equal(lookOf({}).gift, 'crane'); assert.deepEqual(Object.keys(GIFTS), ['crane', 'flower', 'star', 'tree']); assert.equal(lookOf({ options: { gift: 'flower' } }).length, 500);
 });

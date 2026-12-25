@@ -117,7 +117,7 @@ async function change(id, action, body) {
 }
 
 const SAMPLES = [['내가 넘어졌을 때 보건실까지 같이 가 줘서 고마워.', 1, [0, 12]], ['너는 모르는 걸 끝까지 설명해 주는 친구야!', 0], ['같이 줄넘기 연습해서 즐거웠어', 3, [2, 14]], ['네 그림 볼 때마다 기분이 좋아져.', 4], ['내년에도 같이 축구하자!', 2], ['발표할 때 웃어 줘서 용기가 났어.', 5, [8]]];
-const STEPS = [['sheets', '종이에 써요', '친구가 한 일을 떠올리며 써요. 친구에게는 누가 썼는지 보이지 않아요.'], ['crane', '종이학, 종이꽃, 종이별이 돼요', '선생님이 확인한 글은 유리병이나 꽃다발에 담기거나 밤하늘의 별이 돼요.'], ['sealed', '약속한 날 열어요', '접힌 종이가 날아와 한 장의 롤링페이퍼로 펼쳐져요.']];
+const STEPS = [['sheets', '종이에 써요', '친구가 한 일을 떠올리며 써요. 친구에게는 누가 썼는지 보이지 않아요.'], ['crane', '종이학, 종이꽃, 종이별이 돼요', '선생님이 확인한 글은 유리병과 꽃다발에 담기거나, 밤하늘의 별이나 트리 장식이 돼요.'], ['sealed', '약속한 날 열어요', '접힌 종이가 날아와 한 장의 롤링페이퍼로 펼쳐져요.']];
 function welcome(member) {
   show(h('section', { className: 'hero' }, h('div', { className: 'pitch' }, h('h1', {}, '우리 반이 함께 쓰는', h('br'), '마음 한 장'),
     h('p', { className: 'lead' }, '고마웠던 일, 친구가 잘하는 것. 직접 말하기 쑥스러웠던 말을 종이에 모아 한꺼번에 전해요.'),
@@ -287,6 +287,7 @@ const TALES = {
   crane: { full: count => `글 ${count}개가 종이학으로 접혀 있어요.`, hint: ' 마개를 위로 끌어 뽑아 보세요.', open: '병 열어 보기', again: '병 다시 보기', preview: '병 여는 장면 보기', each: '학생이 저마다 병을 열어 볼 수 있어요.', tip: ' 쓴 글은 종이학으로 접혀 병에 담겨요.', saved: '종이학으로 접어 병에 담았어요.', wait: '공개되는 날 여기에 병이 나타나요.' },
   flower: { full: count => `글 ${count}개가 종이꽃으로 접혀 꽃다발이 됐어요.`, hint: ' 끈을 아래로 당겨 풀어 보세요.', open: '꽃다발 풀기', again: '꽃다발 다시 보기', preview: '꽃다발 푸는 장면 보기', each: '학생이 저마다 꽃다발을 풀어 볼 수 있어요.', tip: ' 쓴 글은 종이꽃으로 접혀 꽃다발이 돼요.', saved: '종이꽃으로 접어 꽃다발에 꽂았어요.', wait: '공개되는 날 여기에 꽃다발이 나타나요.' },
   star: { full: count => `글 ${count}개가 밤하늘의 별이 됐어요.`, hint: ' 가장 밝은 별을 아래로 끌어 보세요.', open: '별 내려 보기', again: '별 다시 보기', preview: '별 내려오는 장면 보기', each: '학생이 저마다 별을 내려 볼 수 있어요.', tip: ' 쓴 글은 종이별로 접혀 밤하늘에 떠요.', saved: '종이별로 접어 밤하늘에 띄웠어요.', wait: '공개되는 날 여기에 별이 떠요.' },
+  tree: { full: count => `글 ${count}개가 크리스마스 트리의 장식이 됐어요.`, hint: ' 꼭대기 별을 아래로 당겨 보세요.', open: '장식 펼쳐 보기', again: '트리 다시 보기', preview: '트리 장식 펼치는 장면 보기', each: '학생이 저마다 트리 장식을 펼쳐 볼 수 있어요.', tip: ' 쓴 글은 종이 장식으로 접혀 트리에 걸려요.', saved: '종이 장식으로 접어 트리에 걸었어요.', wait: '공개되는 날 여기에 트리가 나타나요.' },
 };
 const taleOf = board => TALES[lookOf(board).gift] ?? TALES.crane;
 const giftPicker = chosen => { const pick = { value: chosen }; pick.row = h('fieldset', { className: 'gifts' }, h('legend', {}, '어떤 모습으로 전할까요?'), Object.entries(GIFTS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'gift', value: key, checked: key === chosen, onchange: () => { pick.value = key; } }), artOf(key, 'sealed', 0), h('b', {}, name), h('span', { className: 'small' }, text)))); return pick; };
@@ -296,7 +297,7 @@ const giftPicker = chosen => { const pick = { value: chosen }; pick.row = h('fie
  */
 function gift(given, again = false) {
   const { id, title, who, received, exit, after, board, seen = () => {} } = given;
-  const style = lookOf(board).gift, tale = taleOf(board), down = style !== 'crane', sky = on => document.body.classList.toggle('sky', on && style === 'star');
+  const style = lookOf(board).gift, tale = taleOf(board), down = style !== 'crane', sky = on => document.body.classList.toggle('sky', on && (style === 'star' || style === 'tree'));
   const grips = { cork: h('div', { className: 'grip cork', 'aria-hidden': 'true' }), body: h('div', { className: 'grip', 'aria-hidden': 'true' }) };
   const view = h('canvas', { className: 'jar', 'aria-hidden': 'true' }), mine = { scene: null, playing: false, leave() { document.body.classList.remove('with-jar', 'jar-open', 'sky'); main.classList.remove('landing'); mine.skip?.remove(); grips.cork.remove(); grips.body.remove(); mine.scene?.stop(); view.remove(); } };
   const plain = () => { leaveJar(); seen(); after(true); main.focus({ preventScroll: true }); };
@@ -315,7 +316,7 @@ function gift(given, again = false) {
     }, pulled);
   };
   const open = button(tale.open, () => start(), 'primary big');
-  // 마개를 위로 끌면(꽃다발은 끈을, 밤하늘은 별을 아래로 당기면) 버티다 풀린다. 단추로도 똑같이 열린다.
+  // 마개를 위로 끌면(꽃다발은 끈을, 밤하늘과 트리는 별을 아래로 당기면) 버티다 풀린다. 단추로도 똑같이 열린다.
   let from = null; const reach = event => (down ? event.clientY - from : from - event.clientY) / Math.max(60, grips.cork.offsetHeight * .9);
   grips.cork.onpointerdown = event => { from = event.clientY; grips.cork.setPointerCapture(event.pointerId); };
   grips.cork.onpointermove = event => { if (from === null || !mine.scene) return; const far = reach(event); if (far >= 1) { from = null; start(true); } else mine.scene.pull(Math.max(0, far) ** .8); };

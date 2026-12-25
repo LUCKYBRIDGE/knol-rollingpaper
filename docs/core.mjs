@@ -19,7 +19,7 @@ export const CLASS_PROMPTS = [
 ];
 /** 선생님이 고르는 모습. 값은 서버(service.ts 의 BoardOptions)와 같고, 서버가 주지 않으면 이 값을 쓴다. */
 export const LOOKING = { gift: 'crane', dates: false, look: 'wood', order: 'mixed', decorate: true, length: 500 };
-export const GIFTS = { crane: ['종이학 유리병', '마개를 뽑으면 종이학이 날아와 글로 펼쳐져요.'], flower: ['종이꽃 꽃다발', '끈을 풀면 종이꽃이 날아와 글로 펼쳐져요.'], star: ['종이별 밤하늘', '별을 끌어 내리면 종이별이 내려와 글로 펼쳐져요.'] };
+export const GIFTS = { crane: ['종이학 유리병', '마개를 뽑으면 종이학이 날아와 글로 펼쳐져요.'], flower: ['종이꽃 꽃다발', '끈을 풀면 종이꽃이 날아와 글로 펼쳐져요.'], star: ['종이별 밤하늘', '별을 끌어 내리면 종이별이 내려와 글로 펼쳐져요.'], tree: ['종이 장식 트리', '별을 당기면 트리 장식이 종이로 변해 글로 펼쳐져요.'] };
 export const LOOKS = { wood: '나무', blossom: '벚꽃', sea: '바다', night: '밤하늘' };
 export const ORDERS = { mixed: '섞어서 (쓴 차례를 알 수 없어요)', oldest: '먼저 쓴 글부터', newest: '나중에 쓴 글부터' };
 export const LENGTHS = [100, 200, 300, 500];

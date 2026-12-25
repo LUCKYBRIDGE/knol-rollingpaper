@@ -1,8 +1,9 @@
 // 유리병 연출. 병·코르크·꼬리표·나무 상판·창가 빛을 모두 코드로 만든다(사진과 모델 파일이 없다).
 // 닫힌 병 → 마개가 뽑힘 → 종이학이 날아오름 → 펼쳐져 화면의 글 종이 자리에 내려앉음.
-import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, DirectionalLight, DoubleSide, Euler, Group, HemisphereLight, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoBlending, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer } from './vendor/three.mjs';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, DirectionalLight, DoubleSide, Euler, Group, HemisphereLight, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoBlending, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, PointLight, Points, Quaternion, RepeatWrapping, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer } from './vendor/three.mjs';
 import { arrange, makeBouquet } from './bouquet.mjs';
-import { makeCranes } from './crane.mjs';
+import { makeCranes, makeMixed } from './crane.mjs';
+import { EVE, hang, makeTree } from './tree.mjs';
 import { NOISE, SKY, constellation, makeNight } from './night.mjs';
 
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -115,12 +116,12 @@ function glass(light) {
 }
 
 /** 상판: 결이 긴 오크 나무. 병을 지난 빛이 만드는 그림자와 밝은 무늬를 함께 그린다. */
-function table(uniforms) {
+function table(uniforms, WALL_ = WALL) {
   const material = new MeshStandardMaterial({ roughness: .55, color: '#fff', envMapIntensity: .5 });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.)).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt;\n${WALL}\nfloat vGrain;`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt;\n${WALL_}\nfloat vGrain;`)
       .replace('#include <color_fragment>', `
         vec2 w = vAt.xz; float row = (w.y + .95) / 2.3, plank = floor(row), seam = abs(fract(row) - .5) * 2.3;
         vec2 g = vec2(w.x * .22 + plank * 13.7, w.y * .95 + plank * 5.1);
@@ -169,7 +170,7 @@ function pack(low, size, random) {
  * grips 는 화면 위에 놓는 투명한 손잡이(마개와 병), set 은 정지 그림을 찍을 때 쓰는 소품이다.
  * open({ onPage, targets, onLand, onDone }) — onPage 때 글 화면을 준비하고, targets() 는 글 종이의 화면 자리를 돌려준다.
  */
-/** gift 가 'star' 이면 방 대신 밤하늘이고, 별자리로 떠 있던 종이별이 내려온다. */
+/** gift 가 'star' 이면 방 대신 밤하늘이고, 별자리로 떠 있던 종이별이 내려온다. 'tree' 이면 크리스마스 트리에 걸린 장식이 내려온다. */
 /** gift 가 'flower' 이면 유리병 대신 꽃다발이 서고, 학 대신 종이꽃이 난다. 빛·상판·길·글 종이로 내려앉는 방법은 같다. */
 export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still = false, seed = 1, gift = 'crane', onSlow = () => {}, space = () => null, onSound = () => {}, grips = null, set = {} }) {
   await document.fonts.load('80px "Knol Story Pen"', name).catch(() => {});
@@ -178,26 +179,26 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.setClearAlpha(0);
   const around = surroundings(renderer); scene.environment = around.texture; scene.environmentIntensity = .62;
 
-  const uniforms = { uTime: { value: 0 }, uJar: { value: set.jar === false || gift === 'flower' ? 0 : 1 }, uPale: { value: 0 }, uGone: { value: 0 }, uShoot: { value: 9 }, uMoon: { value: new Vector3(3, 4, 1) } }, starry = gift === 'star';
+  const uniforms = { uTime: { value: 0 }, uJar: { value: set.jar === false || gift !== 'crane' ? 0 : 1 }, uPale: { value: 0 }, uGone: { value: 0 }, uShoot: { value: 9 }, uMoon: { value: new Vector3(3, 4, 1) } }, starry = gift === 'star', festive = gift === 'tree';
   const back = new Mesh(new PlaneGeometry(60, 60), new ShaderMaterial({ uniforms, blending: NoBlending, toneMapped: false, vertexShader: 'varying vec2 vAt; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xy; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `varying vec2 vAt; ${starry ? SKY : WALL} void main(){ gl_FragColor = vec4(wall(vAt), 1.); #include <colorspace_fragment>
+    fragmentShader: `varying vec2 vAt; ${starry ? SKY : festive ? EVE : WALL} void main(){ gl_FragColor = vec4(wall(vAt), 1.); #include <colorspace_fragment>
       gl_FragColor = vec4(gl_FragColor.rgb * (1. - uGone), 1. - uGone); }`.replace('#include', '\n#include') }));
   back.position.set(0, 4, -5); scene.add(back);
 
   const sun = new DirectionalLight('#fff0d6', 3.1); sun.position.set(-5.2, 7.5, 4.6); sun.target.position.set(0, 1.2, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -3, near: 1, far: 20 }); const fill = new HemisphereLight('#fff7ea', '#c9a37c', .7); scene.add(sun, sun.target, fill);
 
-  const room = new Group(), vessel = new Group(), posy = gift === 'flower', stopper = posy || starry ? null : cork(random), knots = starry ? null : tie(name, ribbon), layout = posy ? arrange(count, random) : starry ? constellation(count, random) : null, night = starry ? makeNight({ time: uniforms.uTime, count, links: layout.links }) : null, bouquet = posy && set.jar !== false ? makeBouquet({ random, count, size: layout.size, knots }) : null; scene.add(room);
-  if (starry) { room.add(night.land); scene.add(night.lights); } else if (posy) { if (bouquet) vessel.add(bouquet.group); } else { stopper.position.y = 2.86; vessel.add(glass(false), knots.group); } if (stopper && set.out) { stopper.position.set(...set.out); stopper.rotation.set(0, .55, Math.PI / 2 - .04); room.add(stopper); } else if (stopper) vessel.add(stopper);
-  if (!starry) room.add(table(uniforms)); if (set.jar !== false) room.add(vessel);
+  const room = new Group(), vessel = new Group(), posy = gift === 'flower', stopper = gift === 'crane' ? cork(random) : null, knots = starry || festive ? null : tie(name, ribbon), layout = posy ? arrange(count, random) : starry ? constellation(count, random) : festive ? hang(count, random) : null, tree = festive && set.jar !== false ? makeTree({ random, places: layout.places }) : null, lamp = festive ? new PointLight('#ffb765', 26, 14, 1.6) : null, night = starry ? makeNight({ time: uniforms.uTime, count, links: layout.links }) : null, bouquet = posy && set.jar !== false ? makeBouquet({ random, count, size: layout.size, knots }) : null; scene.add(room);
+  if (starry) { room.add(night.land); scene.add(night.lights.mesh); } else if (festive) { if (tree) { vessel.add(tree.group); scene.add(tree.lights.mesh); } lamp.position.set(-1.7, 2.6, 3.4); scene.add(lamp); } else if (posy) { if (bouquet) vessel.add(bouquet.group); } else { stopper.position.y = 2.86; vessel.add(glass(false), knots.group); } if (stopper && set.out) { stopper.position.set(...set.out); stopper.rotation.set(0, .55, Math.PI / 2 - .04); room.add(stopper); } else if (stopper) vessel.add(stopper);
+  if (!starry) room.add(table(uniforms, festive ? EVE : WALL)); if (set.jar !== false) room.add(vessel);
   // 글 화면에 지는 학의 그림자만 받는 투명한 면.
   const veil = new Mesh(new PlaneGeometry(40, 40), new ShadowMaterial({ color: '#4a2f12', opacity: 0, depthWrite: false })); veil.position.set(0, HEIGHT, NEAR - .04); veil.receiveShadow = true; veil.visible = false; scene.add(veil);
 
-  const size = starry ? .66 : posy ? layout.size : Math.min(.98, Math.max(.58, 1.74 / Math.cbrt(Math.max(count, 3)))), loose = set.loose ?? [], cranes = makeCranes(count + loose.length, gift); scene.add(cranes.mesh);
+  const size = starry || festive ? .66 : posy ? layout.size : Math.min(.98, Math.max(.58, 1.74 / Math.cbrt(Math.max(count, 3)))), loose = set.loose ?? [], cranes = festive ? makeMixed([...layout.places, ...loose].map(one => one.kind)) : makeCranes(count + loose.length, gift); scene.add(cranes.mesh);
   const rests = layout ? layout.places.map(place => place.rest) : notes.map(() => new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), random() * TAU).multiply(new Quaternion().setFromAxisAngle(new Vector3(random() - .5, 0, random() - .5).normalize(), .12 + random() * .55))), home = layout ? layout.places.map(place => place.at) : pack(rests.map(rest => lowest(cranes.mesh.geometry, rest) * size), size, random);
   const birds = notes.map((note, i) => {
     const tone = new Color(note.paper), glow = tone.clone().lerp(new Color('#fff2cf'), .45); cranes.paint.setXYZW(i, tone.r ** 1.12, tone.g ** 1.12, tone.b ** 1.12, note.pattern ?? 0);
-    return { tone: [glow.r, glow.g, glow.b], at: new Vector3(home[i].x, home[i].y, home[i].z), rest: rests[i], wings: posy ? .8 + random() * .2 : .95 + random() * .3, late: random(), phase: random() * TAU, beat: 2.3 + random() * .8, turn: random() * TAU, landed: false };
+    return { paper: [tone.r ** 1.12, tone.g ** 1.12, tone.b ** 1.12], tone: [glow.r, glow.g, glow.b], kind: layout?.places[i].kind ?? gift, small: layout?.places[i].size ?? 1, at: new Vector3(home[i].x, home[i].y, home[i].z), rest: rests[i], wings: posy ? .8 + random() * .2 : .95 + random() * .3, late: random(), phase: random() * TAU, beat: 2.3 + random() * .8, turn: random() * TAU, landed: false };
   });
 
   // 햇빛 속 먼지와, 마개가 열릴 때 나오는 반짝임.
@@ -211,7 +212,7 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
       else { float t = uPop - kind.y * .5, life = clamp(t / 1.6, 0., 1.); p = vec3(position.x * (.5 + life * 2.6), 2.9 + position.y * .2 + life * (1.2 + kind.y * 1.8), position.z * (.5 + life * 2.6)); vGlow = t > 0. ? sin(life * 3.1416) * .85 : 0.; size *= 1.3; }
       vec4 v = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = max(1.5, size * uScale / -v.z); }`,
     fragmentShader: 'varying float vGlow; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = exp(-d * d * 4.) * vGlow; gl_FragColor = vec4(vec3(1., .86, .58) * a, 0.); }' }));
-  dust.frustumCulled = false; dust.renderOrder = 3; if (!starry) room.add(dust);
+  dust.frustumCulled = false; dust.renderOrder = 3; if (!starry && !festive) room.add(dust);
 
   let place = null, width = 1, height = 1, far = 9, clock = 0, last = 0, frame = 0, play = null, over = false, density = Math.min(devicePixelRatio || 1, 2), slow = 0, drawn = 0;
   const aim = new Vector3(), pointer = { x: 0, y: 0, sx: 0, sy: 0 };
@@ -221,12 +222,12 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     // 세로 화면에서는 병이 폭에 맞고, 가로 화면에서는 높이에 맞는다.
     const tall = Math.tan(camera.fov * Math.PI / 360); far = Math.max(2.3 / tall, 1.55 / (tall * camera.aspect));
     // 세로 화면에서는 글자와 단추 사이의 빈자리에 병을 맞춘다.
-    const free = camera.aspect > 1.15 ? null : space(); if (free?.height > 80 && free.width > 80) place = { zoom: Math.max(1.86 * height / free.height, 1.32 * width / free.width / camera.aspect), drop: (free.top + free.height / 2) / height - .5 };
-    if (camera.aspect <= 1.15 && place) far = place.zoom / tall; dustUniforms.uScale.value = height * density / (2 * tall); if (night) night.scale.value = dustUniforms.uScale.value;
+    const free = camera.aspect > 1.15 ? null : space(); if (free?.height > 80 && free.width > 80) place = { zoom: Math.max((festive ? 2.12 : 1.86) * height / free.height, (festive ? 1.42 : 1.32) * width / free.width / camera.aspect), drop: (free.top + free.height / 2) / height - .5 };
+    if (camera.aspect <= 1.15 && place) far = place.zoom / tall; dustUniforms.uScale.value = height * density / (2 * tall); for (const one of [night, tree]) if (one) one.lights.scale.value = dustUniforms.uScale.value;
   }
 
   const spot = new Vector3(), ahead = new Vector3(), side = new Vector3(), up = new Vector3(), matrix = new Matrix4(), basis = new Matrix4(), turn = new Quaternion(), flat = new Quaternion(), scale = new Vector3(), Z = new Vector3(0, 0, 1);
-  const soft = posy || starry, exitGap = starry ? Math.min(.36, 4 / count) : posy ? Math.min(.27, 3 / count) : Math.min(.19, 2.3 / count), TRIP = starry ? 5 : posy ? 4.3 : 3.2, POP = 1.15;
+  const soft = gift !== 'crane', exitGap = starry || festive ? Math.min(.36, 4 / count) : posy ? Math.min(.27, 3 / count) : Math.min(.19, 2.3 / count), TRIP = starry || festive ? 5 : posy ? 4.3 : 3.2, POP = 1.15;
   const pull = { want: 0, now: 0 }; let jolt = 9, squeak = 0, popped = false, tied = 9;
   const Y = new Vector3(0, 1, 0), whirl = new Quaternion(), lean = new Quaternion(); let gathered = still || !posy ? 9 : 0;
   const begins = bird => POP + .1 + bird.order * play.gap + (bird.final ? .25 : 0), fresh = bird => Object.assign(bird, { path: null, goal: undefined, box: null, aimed: false, gone: false, landed: false, faded: false, lifted: false });
@@ -242,15 +243,16 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     points.push(new Vector3(target.x + (Math.sign(target.x) || way) * .25, target.y - HEIGHT + .55, NEAR + .75), new Vector3(target.x, target.y - HEIGHT, target.z));
     return new CatmullRomCurve3(points, false, 'centripetal');
   }
+  const at0 = new Vector3(), GOLD = [1, .84, .5];
   /** 별자리 속 별의 자리. 넓은 화면에서는 조금 옆으로 퍼진다. */
   const starAt = (bird, out) => out.set(bird.at.x * (camera.aspect > 1.15 ? 1.42 : 1.12), bird.at.y * 1.12 + .42, bird.at.z), seats = birds.map(() => new Vector3()), trail = new Vector3();
   function route(bird, order, target) {
     if (starry) return fall(bird, order, target);
-    const half = width * unit() / 2, tall = height * unit() / 2, wide = Math.min(1.7, half * .8), way = order % 2 ? 1 : -1, points = [bird.at.clone(), new Vector3(bird.at.x * .3, 2.1, bird.at.z * .3), new Vector3(0, 2.95, 0)];
+    const half = width * unit() / 2, tall = height * unit() / 2, wide = Math.min(1.7, half * .8), way = order % 2 ? 1 : -1, points = festive ? [bird.at.clone(), new Vector3(bird.at.x * 1.25, bird.at.y - .04, bird.at.z + .55), new Vector3(bird.at.x * 1.7 + way * .25, Math.max(1.1, bird.at.y - .25), bird.at.z + 1.25)] : [bird.at.clone(), new Vector3(bird.at.x * .3, 2.1, bird.at.z * .3), new Vector3(0, 2.95, 0)];
     if (bird.final) { // 마지막 한 마리는 화면을 크게 한 바퀴 돈 뒤 내려앉는다.
       points.push(new Vector3(.5, 4.2, .9));
       for (const [x, y] of [[.72, -.35], [.62, .55], [-.1, .72], [-.7, .3], [-.35, -.3]]) points.push(new Vector3(half * x, HEIGHT + tall * y, NEAR + .75));
-    } else for (let k = 1; k <= 4; k += 1) { const a = order * 2.4 + way * k * 1.15, r = wide * (.34 + k * .15); points.push(new Vector3(Math.cos(a) * r + target.x * k * .14, 3.1 + k * .98 + (order % 3) * .1, Math.sin(a) * r * .8 * (1 - k / 4) + k * .93)); }
+    } else for (let k = 1; k <= 4; k += 1) { const a = order * 2.4 + way * k * 1.15, r = wide * (.34 + k * .15); if (!festive || k > 1) points.push(new Vector3(Math.cos(a) * r + target.x * k * .14, 3.1 + k * .98 + (order % 3) * .1, Math.sin(a) * r * .8 * (1 - k / 4) + k * .93)); }
     points.push(new Vector3(target.x + (Math.sign(target.x) || way) * .3, target.y + .9, NEAR + .75), target.clone());
     return new CatmullRomCurve3(points, false, 'centripetal');
   }
@@ -272,11 +274,16 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
         const bright = i ? 1 : 1.35; scale.setScalar(size * bright * lerp(.24 + .02 * wink, .46, near)); turn.multiply(whirl.setFromAxisAngle(Z, Math.sin(time * .5 + bird.phase) * .12 + near * .5)); wings = lerp(.85, .34, near); tip = 0; show = 1;
         bird.glow = bright * lerp(.62 + .38 * wink, .34, near) + hop * .5; bird.beam = lerp(1.15, 1.5, near);
       }
+      if (festive) { // 걸려 있을 때는 빛나는 장식이다. 끌거나 열면 광택이 걷히며 종이가 드러난다.
+        const bare = play ? smooth(.15 + bird.late * .7, POP + bird.late * .5, s) : pull.now * .45, sway = Math.sin(time * 1.1 + bird.phase) * .035 + Math.sin(jolt * 11 + bird.phase) * .22 * Math.exp(-jolt * 2.4);
+        spot.applyAxisAngle(Z, vessel.rotation.z); if (!i) spot.y -= play ? 0 : pull.now * .16; scale.setScalar(bird.small); turn.multiply(whirl.setFromAxisAngle(Z, i ? sway : sway * .3)); show = 1; tip = 0;
+        cranes.gloss.setX(i, 1 - bare); if (!i) cranes.paint.setXYZW(0, lerp(1, bird.paper[0], bare), lerp(.78, bird.paper[1], bare), lerp(.34, bird.paper[2], bare), bare > .5 ? notes[0].pattern ?? 0 : 0); /* 꼭대기 별은 금빛이다가 제 종이 색을 드러낸다. */ wings = bird.kind === 'flower' ? .82 : i ? .05 : lerp(.55, .25, bare); bird.glow = i ? .22 * (1 - bare) : lerp(.46, .34, bare) + .12 * Math.sin(time * 1.4); bird.beam = i ? .9 : 1.25;
+      }
       const start = play ? begins(bird) : Infinity, t = (s - start) / (bird.final ? TRIP * 1.2 : TRIP), back = play?.back;
-      if (starry) { /* 위에서 다 정했다. */ } else if (posy) { if (play && t <= 0) { const free = smooth(POP - .1, POP + .7, s); spot.y += free * .1 + Math.sin(time * 5 + bird.phase) * .012 * free; wings += .08 * free; } } else if (play && t <= 0) { const shiver = smooth(.2, 1.1, s); wings += Math.sin(time * 19 + bird.phase) * .07 * shiver; spot.y += Math.max(0, Math.sin(time * 9 + bird.phase)) * .025 * shiver; }
+      if (starry || festive) { /* 위에서 다 정했다. */ } else if (posy) { if (play && t <= 0) { const free = smooth(POP - .1, POP + .7, s); spot.y += free * .1 + Math.sin(time * 5 + bird.phase) * .012 * free; wings += .08 * free; } } else if (play && t <= 0) { const shiver = smooth(.2, 1.1, s); wings += Math.sin(time * 19 + bird.phase) * .07 * shiver; spot.y += Math.max(0, Math.sin(time * 9 + bird.phase)) * .025 * shiver; }
       if (!soft && !play && (pull.now > .02 || jolt < 1)) { wings += Math.sin(time * 19 + bird.phase) * .07 * pull.now; spot.y += Math.abs(Math.sin(time * 9 + bird.phase)) * (.02 * pull.now + .09 * Math.exp(-jolt * 5) * smooth(0, .08, jolt)); }
       if (t > 0) {
-        if (!bird.gone && !back) { bird.gone = true; onSound(starry ? 'twinkle' : 'flutter'); }
+        if (!bird.gone && !back) { bird.gone = true; onSound(starry || festive ? 'twinkle' : 'flutter'); }
         show = t < .1 && !soft ? 2 : 1;
         // 되감을 때는 종이가 접히기 시작한 자리를 기억해 둔다. 그 뒤로는 글 화면이 없어진다.
         if (back && t >= 1 && targets?.[i]) bird.box = targets[i];
@@ -285,34 +292,36 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
         // 자리가 화면 밖이면 조금만 내려가 사라진다. 스크롤하면 이미 글이 놓여 있다.
         const floor = HEIGHT - height * u * .75; const y = Math.max(floor, goal.y);
         if (!bird.path || box && !bird.aimed) { bird.path = route(bird, bird.order, new Vector3(goal.x, y, goal.z)); bird.aimed = !!box; bird.path.arcLengthDivisions = 60; bird.path.getLength(); }
-        const go = clamp(t), e = starry ? (go < .12 ? go * go * 2.2 : go < .56 ? lerp(.0317, .92, (go - .12) / .44) : lerp(.92, 1, smooth(.56, .97, go))) : posy ? (go < .14 ? go * go * 2.4 : go < .6 ? lerp(.047, .93, (go - .14) / .46) : lerp(.93, 1, smooth(.6, .97, go))) : go < .16 ? go * go * 2.2 : go < .84 ? lerp(.0563, .9, (go - .16) / .68) : 1 - (1 - (go - .84) / .16) ** 2 * .1;
+        const go = clamp(t), e = starry || festive ? (go < .12 ? go * go * 2.2 : go < .56 ? lerp(.0317, .92, (go - .12) / .44) : lerp(.92, 1, smooth(.56, .97, go))) : posy ? (go < .14 ? go * go * 2.4 : go < .6 ? lerp(.047, .93, (go - .14) / .46) : lerp(.93, 1, smooth(.6, .97, go))) : go < .16 ? go * go * 2.2 : go < .84 ? lerp(.0563, .9, (go - .16) / .68) : 1 - (1 - (go - .84) / .16) ** 2 * .1;
         bird.path.getPointAt(clamp(e), spot); bird.path.getPointAt(clamp(e + .012), ahead); if (e > .985) bird.path.getTangentAt(.985, ahead).add(spot);
-        const out = smooth(.1, .24, go), open = starry ? clamp((go - .42) / .56) : posy ? clamp((go - .56) / .42) : smooth(.78, 1, go);
+        const out = smooth(.1, .24, go), open = festive ? clamp((go - (bird.kind === 'star' ? .42 : .5)) / (bird.kind === 'star' ? .56 : .48)) : starry ? clamp((go - .42) / .56) : posy ? clamp((go - .56) / .42) : smooth(.78, 1, go);
         ahead.sub(spot).normalize(); up.set(-ahead.x * .35, 1, -ahead.z * .35).normalize(); side.crossVectors(ahead, up).normalize(); up.crossVectors(side, ahead);
         if (soft) { // 꽃과 별은 얼굴을 앞으로 둔 채 바람개비처럼 천천히 돌고, 가는 쪽으로 살짝 기운다.
           turn.setFromAxisAngle(up.set(-ahead.y, ahead.x, 0).normalize(), .5).multiply(whirl.setFromAxisAngle(Z, (time * 1.5 + bird.phase) * (bird.order % 2 ? 1 : -1))); turn.slerpQuaternions(bird.rest, turn, smooth(0, .22, go));
         } else { turn.setFromRotationMatrix(basis.makeBasis(ahead, up, side)); turn.slerpQuaternions(bird.rest, turn, smooth(0, .12, go)); }
         if (starry) spot.y += aim.y;
         const glide = .55 + .45 * Math.sin(time * 1.7 + bird.phase), stroke = Math.sin(time * bird.beat * TAU + bird.phase);
-        wings = lerp(1.3, .18 + stroke * (.3 + .42 * glide), out); tip = Math.cos(time * bird.beat * TAU + bird.phase) * -.42 * out * glide; if (starry) { wings = .34 * (1 - smooth(.1, .5, open)); tip = 0; const lit = out * (1 - smooth(.05, .5, open)); bird.glow = lerp(.34, .2, out) * (1 - smooth(.1, .6, open)); for (let j = 0; j < night.TAIL; j += 1) { bird.path.getPointAt(clamp(e - (j + 1) * .011), trail); trail.y += aim.y; trail.x += Math.sin(j * 7.1 + bird.phase) * .012 * j; trail.y += Math.cos(j * 5.3 + bird.phase) * .012 * j; night.tail(i, j, trail, lit * (.55 + .45 * Math.sin(time * 13 + j * 2.4)), bird.tone); } } else if (posy) { wings = lerp(bird.wings, .74 + stroke * .1, out) ; tip = Math.sin(time * 3.1 + bird.phase) * .07 * out * (1 - open); spot.y += Math.sin(time * 1.9 + bird.phase) * .05 * out * (1 - open); } else spot.y -= stroke * .05 * out;
-        const w = box ? box.w * u : 1, h = box ? box.h * u : 1, bigger = starry ? lerp(size * .46, size, smooth(.02, .4, go)) : posy ? lerp(size, Math.min(.68, size * 1.12), out) : lerp(size * (1 - .3 * smooth(0, .07, go)), Math.min(.98, size * 1.4), out);
-        flat.setFromAxisAngle(Z, box ? -box.turn : 0); if (soft) { turn.slerp(flat, smooth(starry ? .36 : .46, starry ? .5 : .62, go)); lean.setFromAxisAngle(side.set(-.86, .5 * (bird.order % 2 ? 1 : -1), 0), (starry ? .5 : .62) * smooth(starry ? .36 : .46, starry ? .5 : .62, go) * (1 - smooth(.8, .97, go))); turn.multiply(lean); } else turn.slerp(flat, smooth(.74, .95, go)); fold = 1 - open;
+        wings = lerp(1.3, .18 + stroke * (.3 + .42 * glide), out); tip = Math.cos(time * bird.beat * TAU + bird.phase) * -.42 * out * glide; if (starry || festive) { const fly = starry ? aim.y : 0, sky = night ?? tree; wings = festive && bird.kind === 'flower' ? .8 : (festive ? .12 : .34) * (1 - smooth(.1, .5, open)); tip = 0; const lit = out * (1 - smooth(.05, .5, open)); bird.glow = lerp(.34, .2, out) * (1 - smooth(.1, .6, open)); for (let j = 0; j < sky.TAIL; j += 1) { bird.path.getPointAt(clamp(e - (j + 1) * .011), trail); trail.y += fly; trail.x += Math.sin(j * 7.1 + bird.phase) * .012 * j; trail.y += Math.cos(j * 5.3 + bird.phase) * .012 * j; sky.tail(i, j, trail, lit * (.55 + .45 * Math.sin(time * 13 + j * 2.4)), bird.tone); } } else if (posy) { wings = lerp(bird.wings, .74 + stroke * .1, out) ; tip = Math.sin(time * 3.1 + bird.phase) * .07 * out * (1 - open); spot.y += Math.sin(time * 1.9 + bird.phase) * .05 * out * (1 - open); } else spot.y -= stroke * .05 * out;
+        const w = box ? box.w * u : 1, h = box ? box.h * u : 1, bigger = festive ? lerp(bird.small, size, smooth(.02, .4, go)) : starry ? lerp(size * .46, size, smooth(.02, .4, go)) : posy ? lerp(size, Math.min(.68, size * 1.12), out) : lerp(size * (1 - .3 * smooth(0, .07, go)), Math.min(.98, size * 1.4), out);
+        flat.setFromAxisAngle(Z, box ? -box.turn : 0); if (soft) { turn.slerp(flat, smooth(posy ? .46 : .36, posy ? .62 : .5, go)); lean.setFromAxisAngle(side.set(-.86, .5 * (bird.order % 2 ? 1 : -1), 0), (posy ? .62 : .5) * smooth(posy ? .46 : .36, posy ? .62 : .5, go) * (1 - smooth(.8, .97, go))); turn.multiply(lean); } else turn.slerp(flat, smooth(.74, .95, go)); fold = 1 - open;
         const settle = soft ? smooth(.66, .96, go) : smooth(.84, 1, go); scale.set(lerp(bigger, w, settle), lerp(bigger, h, settle), lerp(bigger, Math.min(w, h), settle)); spot.z += Math.sin(open * Math.PI) * .22;
         if (box && t >= 1) { spot.set(goal.x, goal.y, goal.z); if (back) { if (t < 1.2 && !bird.faded) { bird.faded = true; play.onFade(i); } } else if (!bird.landed) { bird.landed = true; play.onLand(i); onSound('paper'); } show = 1 - smooth(1.03, 1.12, t); landed += t > 1.12 ? 1 : 0; }
         if (back && t < 1 && !bird.lifted) { bird.lifted = true; play.onLift(i); onSound('paper'); }
       } else if (back && !bird.landed) { bird.landed = true; onSound('rustle'); }
+      if (tree) { tree.halo(i, at0.copy(spot).setZ(spot.z + (i ? .12 : .34)), Math.max(.4, scale.x * (i ? 1.7 : 2.5)) * bird.beam, bird.glow * (1 - .85 * uniforms.uPale.value), i ? bird.tone : GOLD); if (!(t > 0)) for (let j = 0; j < tree.TAIL; j += 1) tree.tail(i, j, spot, 0, bird.tone); }
       if (starry) { night.halo(i, spot, Math.max(.35, scale.x * 5.2) * bird.beam, bird.glow * (1 - .85 * uniforms.uPale.value), bird.tone); if (!(t > 0)) for (let j = 0; j < night.TAIL; j += 1) night.tail(i, j, spot, 0, bird.tone); }
       cranes.mesh.setMatrixAt(i, matrix.compose(spot, turn, scale)); cranes.pose.setXYZW(i, fold, wings, tip, show);
     });
-    loose.forEach((one, k) => { const i = count + k, tone = new Color(one.paper); cranes.paint.setXYZW(i, tone.r ** 1.12, tone.g ** 1.12, tone.b ** 1.12, one.pattern ?? 0); turn.setFromEuler(new Euler(...one.turn)); cranes.mesh.setMatrixAt(i, matrix.compose(spot.set(...one.at), turn, scale.setScalar(one.size))); cranes.pose.setXYZW(i, one.fold, one.wings ?? .7, 0, 1); });
-    if (starry) { night.join(seats, set.lines ?? .8 * (play ? 1 - smooth(.1, POP, s) : (1 - pull.now * .7) * (tied < 3 ? smooth(.2, 1.8, tied) : 1))); night.done(); }
+    loose.forEach((one, k) => { const i = count + k, tone = new Color(one.paper); cranes.paint.setXYZW(i, tone.r ** 1.12, tone.g ** 1.12, tone.b ** 1.12, one.pattern ?? 0); turn.setFromEuler(new Euler(...one.turn)); cranes.mesh.setMatrixAt(i, matrix.compose(spot.set(...one.at), turn, scale.setScalar(one.size))); cranes.pose.setXYZW(i, one.fold, one.wings ?? .7, 0, 1); cranes.gloss.setX(i, one.gloss ?? 0); });
+    if (festive) cranes.gloss.needsUpdate = cranes.paint.needsUpdate = true; if (tree) { tree.glow(time, (1 - uniforms.uPale.value) * lerp(.62, .95, play ? 1 - smooth(1.5, 3, s) : pull.now), vessel.rotation.z); tree.lights.done(); }
+    if (starry) { night.join(seats, set.lines ?? .8 * (play ? 1 - smooth(.1, POP, s) : (1 - pull.now * .7) * (tied < 3 ? smooth(.2, 1.8, tied) : 1))); night.lights.done(); }
     cranes.mesh.instanceMatrix.needsUpdate = cranes.pose.needsUpdate = true;
     return landed;
   }
 
   /** 투명한 손잡이를 화면에 보이는 마개와 병 위에 맞춘다. */
   function hold() {
-    camera.updateMatrixWorld(); if (starry) { const c = starAt(birds[0], trail), y = c.y + aim.y, r = Math.max(.36, 26 * unit() * (far - c.z) / (far - NEAR)); /* 작은 화면에서도 손가락으로 잡을 만큼 */ for (const [node, w, low, high, mid] of [[grips.cork, r, y - r, y + r, c.x], [grips.body, 1.7, aim.y - 1.6, aim.y + 1.5, 0]]) fitGrip(node, mid - w, mid + w, low, high, c.z); return; }
+    camera.updateMatrixWorld(); if (starry || festive) { const c = starry ? starAt(birds[0], trail) : trail.copy(birds[0].at), y = c.y + (starry ? aim.y : 0), r = Math.max(.36, 26 * unit() * (far - c.z) / (far - NEAR)); /* 작은 화면에서도 손가락으로 잡을 만큼 */ for (const [node, w, low, high, mid] of [[grips.cork, r, y - r, y + r, c.x], [grips.body, festive ? 1.2 : 1.7, starry ? aim.y - 1.6 : .1, starry ? aim.y + 1.5 : 2.9, 0]]) fitGrip(node, mid - w, mid + w, low, high, c.z); return; }
     for (const [node, w, low, high] of posy ? [[grips.cork, .62, .62, 1.42], [grips.body, 1.12, 0, 2.95]] : [[grips.cork, .74, 2.5, 3.25], [grips.body, 1.02, 0, 2.5]]) {
       fitGrip(node, -w, w, low, high, 0);
     }
@@ -325,28 +334,29 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
   function stage(time, step = 0) {
     const s = play ? play.time : 0;
     pointer.sx += (pointer.x - pointer.sx) * .05; pointer.sy += (pointer.y - pointer.sy) * .05;
-    const rise = set.lift ?? (play ? swing(clamp((s - POP - .35) / (starry ? 3.7 : 2.7))) : 0), calm = 1 - rise, near = play ? smooth(0, POP, s) * calm * .05 : pull.now * .05;
-    camera.position.set((Math.sin(time * .23) * .22 + pointer.sx * .55) * calm, lerp((set.eye ?? 2.35) + pointer.sy * .25, HEIGHT, rise), far * (1 - near)); aim.set(0, lerp(set.aim ?? 1.5, HEIGHT, rise), 0); camera.lookAt(aim);
+    const rise = set.lift ?? (play ? swing(clamp((s - POP - .35) / (starry || festive ? 3.7 : 2.7))) : 0), calm = 1 - rise, near = play ? smooth(0, POP, s) * calm * .05 : pull.now * .05;
+    camera.position.set((Math.sin(time * .23) * .22 + pointer.sx * .55) * calm, lerp((set.eye ?? 2.35) + pointer.sy * .25, HEIGHT, rise), far * (1 - near)); aim.set(0, lerp(set.aim ?? (festive ? (camera.aspect <= 1.15 ? 1.76 : 1.64) : 1.5), HEIGHT, rise), 0); camera.lookAt(aim);
     // 닫힌 병은 글자를 피해 넓은 화면에서는 오른쪽, 세로 화면에서는 아래로 비켜 있다.
     const wide = camera.aspect > 1.15; camera.setViewOffset(width, height, wide ? -width * (set.side ?? .17) * calm : 0, -(wide ? .035 : place?.drop ?? .05) * height * calm, width, height);
-    uniforms.uTime.value = time; const clear = set.lift ?? (play ? clamp(starry ? (s - POP - 2.7) / 2.2 : (s - POP - 1.8) / 1.5) : 0); uniforms.uPale.value = smooth(0, .75, clear); uniforms.uGone.value = set.lift ? 0 : smooth(.45, 1, clear);
-    sun.position.set(-5.2, 7.5 + HEIGHT * rise, 4.6 + NEAR * rise); sun.target.position.set(0, lerp(1.2, HEIGHT, rise), NEAR * rise); veil.visible = clear > 0 && !set.lift; veil.material.opacity = (starry ? .17 : .3) * smooth(.4, 1, clear);
+    uniforms.uTime.value = time; const clear = set.lift ?? (play ? clamp(starry || festive ? (s - POP - 2.7) / 2.2 : (s - POP - 1.8) / 1.5) : 0); uniforms.uPale.value = smooth(0, .75, clear); uniforms.uGone.value = set.lift ? 0 : smooth(.45, 1, clear);
+    sun.position.set(-5.2, 7.5 + HEIGHT * rise, 4.6 + NEAR * rise); sun.target.position.set(0, lerp(1.2, HEIGHT, rise), NEAR * rise); veil.visible = clear > 0 && !set.lift; veil.material.opacity = (starry || festive ? .17 : .3) * smooth(.4, 1, clear);
     if (starry) { uniforms.uShoot.value = (time + 3) % 11; const view = (far + 5) * Math.tan(camera.fov * Math.PI / 360); if (wide) uniforms.uMoon.value.set(view * camera.aspect * .555, 1.5 + view * .5, 1); /* 세로 화면에서는 글자를 피해 하트 아래 왼쪽에 낮게 뜬다. */ else uniforms.uMoon.value.set(view * camera.aspect * -.72, 1.5 - .62 * (far + 5) / far, view * camera.aspect * .3); }
     // 밝은 글 화면 위로 나오면 그늘도 함께 밝아진다.
-    fill.intensity = lerp(starry ? .55 : .7, 2.1, rise); sun.intensity = lerp(starry ? 1.1 : 3.1, 2.1, rise); if (starry) scene.environmentIntensity = lerp(.25, .62, rise);
+    if (lamp) lamp.intensity = 26 * (1 - rise);
+    fill.intensity = lerp(starry ? .55 : festive ? .34 : .7, 2.1, rise); sun.intensity = lerp(starry ? 1.1 : festive ? .75 : 3.1, 2.1, rise); if (starry || festive) scene.environmentIntensity = lerp(.25, .62, rise);
     gathered += step * (play ? 4 : 1); jolt += step; vessel.rotation.z = Math.sin(jolt * 21) * .022 * Math.exp(-jolt * 4.5); if (knots && jolt < 2 && !play) knots.tag.rotation.z = -.1 + Math.sin(jolt * 11) * .12 * Math.exp(-jolt * 2);
     if (!play) {
       if (tied < 3) { tied += step; dustUniforms.uPop.value = tied; }
       const old = pull.now; pull.now += (pull.want - pull.now) * Math.min(1, step * (pull.want ? 14 : 9)); const speed = Math.abs(pull.now - old);
       if (bouquet) bouquet.pose(pull.now, 0); else if (stopper && !set.out && set.jar !== false) { stopper.position.y = 2.86 + pull.now * .24; stopper.rotation.set(Math.sin(time * 27) * Math.min(.04, speed * 2), pull.now * 1.9, Math.cos(time * 23) * Math.min(.04, speed * 2)); }
-      if (pull.want) { squeak += speed; if (squeak > .09) { squeak = 0; onSound(starry ? 'twinkle' : posy ? 'rustle' : 'squeak'); } }
+      if (pull.want) { squeak += speed; if (squeak > .09) { squeak = 0; onSound(starry || festive ? 'twinkle' : posy ? 'rustle' : 'squeak'); } }
       if (grips) hold(); return;
     }
-    if (s < POP && s > .3 && (squeak += step) > .17) { squeak = 0; onSound(starry ? 'twinkle' : posy ? 'rustle' : 'squeak'); }
-    if (!play.back && s >= POP && !popped) { popped = true; onSound(starry ? 'sky' : posy ? 'unwrap' : 'pop'); }
+    if (s < POP && s > .3 && (squeak += step) > .17) { squeak = 0; onSound(starry || festive ? 'twinkle' : posy ? 'rustle' : 'squeak'); }
+    if (!play.back && s >= POP && !popped) { popped = true; onSound(starry || festive ? 'sky' : posy ? 'unwrap' : 'pop'); }
     if (!play.back) dustUniforms.uPop.value = s - POP;
     // 마개: 살짝 흔들리며 올라오다 튀어 오르고, 상판에 떨어져 구른다.
-    if (starry) { /* 병도 끈도 없다. */ } else if (posy) bouquet?.pose(smooth(.1, POP, s), Math.max(0, s - POP));
+    if (starry || festive) { /* 병도 끈도 없다. */ } else if (posy) bouquet?.pose(smooth(.1, POP, s), Math.max(0, s - POP));
     else if (s < POP) { const pull = smooth(.15, POP, s) ** 2; stopper.position.set(0, 2.86 + pull * .24, 0); stopper.rotation.set(Math.sin(s * 27) * .035 * smooth(.1, .5, s), pull * 1.9, Math.cos(s * 23) * .03 * smooth(.1, .5, s)); }
     else { const f = s - POP, y = 3.1 + 3.5 * f - 6.2 * f * f, x = 1.6 * f; stopper.position.set(x, y, 1.1 * f); stopper.rotation.set(f * 5.2, 1.9 + f * 2, -f * 6.5); if (f > .978) { const roll = f - .978, slide = 1 - Math.exp(-roll * 1.8); stopper.position.set(1.565 + slide * .8, .58 + Math.abs(Math.sin(roll * 7.5)) * .24 * Math.exp(-roll * 3.2), 1.076 + slide * .25); } }
     if (knots) knots.tag.rotation.z = -.1 + Math.sin(s * 9) * .05 * Math.exp(-Math.max(0, s - POP) * 1.6) * smooth(.2, .6, s);
@@ -395,7 +405,7 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     /** 되감기를 건너뛰어 다 묶인 꽃다발을 바로 보인다. */
     settle() { if (play?.back) finish(); },
     pull(amount) { pull.want = clamp(amount); },
-    nudge() { jolt = 0; onSound(starry ? 'twinkle' : posy ? 'rustle' : 'tap'); },
+    nudge() { jolt = 0; onSound(starry || festive ? 'twinkle' : posy ? 'rustle' : 'tap'); },
     /** 확인용: 정한 시각의 장면 하나를 그린다. */
     peek(time) { cancelAnimationFrame(frame); clock = time + 3; if (play) play.time = time; stage(clock); pose(clock); renderer.render(scene, camera); },
   };

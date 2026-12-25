@@ -61,11 +61,9 @@ export function constellation(count, random) {
   return { links: count > outer + 1 || count === outer ? links : links.filter(([a, b]) => a !== b), places: at.map(([x, y], i) => ({ at: new Vector3(x + (random() - .5) * (i ? .07 : 0), y + (random() - .5) * .07, -1.6 + (random() - .5) * .5), rest: new Quaternion().setFromUnitVectors(Z, face.set((random() - .5) * .5, (random() - .5) * .5, 1).normalize()).multiply(new Quaternion().setFromAxisAngle(Z, Math.PI + (random() - .5) * .5)) })) };
 }
 
-const TAIL = 16, DOTS = 9;
-/** 언덕과, 별마다의 빛무리·꼬리·별자리 점선. */
-export function makeNight({ time, count, links }) {
-  const land = new Group(); land.add(hill([.15, .18, .36], -4.4, -.2, 1.3, false, time), hill([.10, .125, .27], -3.6, -.62, 4.1, true, time), hill([.055, .07, .17], -2.6, -1.08, 7.7, false, time));
-  const total = count * (1 + TAIL) + links.length * DOTS, spots = new BufferAttribute(new Float32Array(total * 3), 3), marks = new BufferAttribute(new Float32Array(total * 3), 3), tones = new BufferAttribute(new Float32Array(total * 3), 3), shape = new BufferGeometry(), scale = { value: 1 };
+/** 빛점 여럿을 한 번에 그린다. kind 1 은 십자로 번지는 빛무리, 0 은 작은 반짝임. */
+export function sparks(total) {
+  const spots = new BufferAttribute(new Float32Array(total * 3), 3), marks = new BufferAttribute(new Float32Array(total * 3), 3), tones = new BufferAttribute(new Float32Array(total * 3), 3), shape = new BufferGeometry(), scale = { value: 1 };
   shape.setAttribute('position', spots); shape.setAttribute('mark', marks); shape.setAttribute('tone', tones);
   const lights = new Points(shape, new ShaderMaterial({ uniforms: { uScale: scale }, transparent: true, depthWrite: false, blending: AdditiveBlending, premultipliedAlpha: true, vertexShader: 'attribute vec3 mark, tone; uniform float uScale; varying vec3 vMark, vTone; void main(){ vMark = mark; vTone = tone; vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = max(1., mark.x * uScale / -v.z); }',
     fragmentShader: `varying vec3 vMark, vTone; void main(){ vec2 p = (gl_PointCoord - .5) * 2.; float d = length(p), a;
@@ -74,11 +72,18 @@ export function makeNight({ time, count, links }) {
       else a = exp(-d * d * 4.);
       gl_FragColor = vec4(vTone * a * vMark.y, 0.); }` }));
   lights.frustumCulled = false; lights.renderOrder = 4;
-  const put = (i, p, size, glow, kind, tone) => { spots.setXYZ(i, p.x, p.y, p.z); marks.setXYZ(i, size, glow, kind); tones.setXYZ(i, tone[0], tone[1], tone[2]); }, mid = new Vector3(), white = [1, .94, .78];
-  return { land, lights, scale, TAIL,
+  const put = (i, p, size, glow, kind, tone) => { spots.setXYZ(i, p.x, p.y, p.z); marks.setXYZ(i, size, glow, kind); tones.setXYZ(i, tone[0], tone[1], tone[2]); };
+  return { mesh: lights, put, scale, done() { spots.needsUpdate = marks.needsUpdate = tones.needsUpdate = true; } };
+}
+
+const TAIL = 16, DOTS = 9;
+/** 언덕과, 별마다의 빛무리·꼬리·별자리 점선. */
+export function makeNight({ time, count, links }) {
+  const land = new Group(); land.add(hill([.15, .18, .36], -4.4, -.2, 1.3, false, time), hill([.10, .125, .27], -3.6, -.62, 4.1, true, time), hill([.055, .07, .17], -2.6, -1.08, 7.7, false, time));
+  const lights = sparks(count * (1 + TAIL) + links.length * DOTS), put = lights.put, mid = new Vector3(), white = [1, .94, .78];
+  return { land, lights, TAIL,
     halo(i, p, size, glow, tone) { put(i, p, size, glow, 1, tone); },
     tail(i, j, p, glow, tone) { put(count + i * TAIL + j, p, .05 * (1 - j / TAIL) + .012, glow * (1 - j / TAIL), 0, tone); },
     /** 별자리 점선. at 은 별들의 지금 자리다. */
-    join(at, glow) { links.forEach(([a, b], k) => { for (let j = 0; j < DOTS; j += 1) put(count * (1 + TAIL) + k * DOTS + j, mid.lerpVectors(at[a], at[b], .17 + .66 * j / (DOTS - 1)), .045, glow, 0, white); }); },
-    done() { spots.needsUpdate = marks.needsUpdate = tones.needsUpdate = true; } };
+    join(at, glow) { links.forEach(([a, b], k) => { for (let j = 0; j < DOTS; j += 1) put(count * (1 + TAIL) + k * DOTS + j, mid.lerpVectors(at[a], at[b], .17 + .66 * j / (DOTS - 1)), .045, glow, 0, white); }); } };
 }

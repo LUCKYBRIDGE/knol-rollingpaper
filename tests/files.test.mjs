@@ -14,5 +14,15 @@ test('저장한 파일은 화면이 쓰는 그림을 품는다', () => { const k
 test('부품 문서의 이름과 토큰이 화면에 있다', () => {
   const guide = readFileSync(new URL('../design/parts.md', import.meta.url), 'utf8'), css = read('style.css'), parts = guide.split('## 부품')[1].split('## 지킬 것')[0];
   for (const [, token] of guide.matchAll(/`(--[\w-]+)`/g)) assert.ok(css.includes(`${token}:`), token);
-  for (const [, name] of parts.matchAll(/^\| `([\w-]+)`/gm)) assert.match(css, new RegExp(`\\.${name}[^\\w-]`), name);
+  for (const [, name] of [...parts.matchAll(/^\|((?: `[\w-]+`)+) \|/gm)].flatMap(([, names]) => [...names.matchAll(/`([\w-]+)`/g)])) assert.match(css, new RegExp(`\\.${name}[^\\w-]`), name);
 });
+test('묶음 부품은 모두 부품 문서에 있다', () => {
+  const guide = readFileSync(new URL('../design/parts.md', import.meta.url), 'utf8'), inner = ['lesson', 'elsewhere']; // 한 곳에서만 쓰는 것
+  for (const file of ['app.mjs', 'family.mjs', 'scene.mjs']) for (const [, name] of read(file).matchAll(/h\('(?:section|ul|ol|fieldset|details)', \{ className: '([\w-]+)/g)) assert.ok(inner.includes(name) || guide.includes(`\`${name}\``), `${file}: ${name}`);
+});
+test('모서리와 간격은 정한 토큰만 쓴다', () => {
+  const screen = read('style.css').split('/* 틀 */')[1].split('/* 인쇄 */')[0];
+  for (const [, value] of screen.matchAll(/border-radius:([^;}]+)/g)) assert.match(value, /^(?:0|50%|(?:var\(--r-(?:paper|s|m|l|pill)\) ?)+)$/, value);
+  for (const [, value] of screen.matchAll(/[;{](?:row-|column-)?gap:([^;}]+)/g)) assert.match(value, /^(?:(?:0|var\(--g[1-5]\)) ?)+$/, value);
+});
+test('되풀이되는 단추에는 노란 주 단추를 쓰지 않는다', () => { for (const file of ['app.mjs', 'family.mjs']) for (const [, name] of read(file).matchAll(/act\('(확인|1년 더 보관(?:하기)?)',(?:(?!act\()[^\n])*?'primary'\)/g)) assert.fail(name); });

@@ -99,7 +99,7 @@ export function makeFamily(kit) {
       h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badges' }, h('span', { className: 'badge kind' }, one.owned ? '내 계정에 보관 중' : `${DAYS}일 롤링페이퍼`), h('span', { className: 'badge' }, one.locked ? '쓰기 멈춤' : one.hidden ? `깜짝 편지 · ${when(one.opensAt)}에 열려요` : '함께 쓰는 중')), h('h1', {}, one.title), one.guidance && h('p', { className: 'guide' }, one.guidance)),
         h('div', { className: 'actions' }, h('a', { className: 'btn', href: `#/f/${one.link}` }, '가족 화면 보기'), button('설정', () => kit.settings(board, { name: '롤링페이퍼 설정', async save(_, input) { await send('update', input); return '저장했어요.'; } })),
           act(one.locked ? '쓰기 다시 열기' : '쓰기 멈추기', async () => { await send('lock', { locked: !one.locked }); say(one.locked ? '다시 쓸 수 있어요.' : '이제 읽기만 할 수 있어요.'); }),
-          one.hidden && button('지금 열기', () => ask('지금 열까요?', '링크를 아는 모두가 바로 글을 읽을 수 있어요.', '열기', () => send('open')), 'primary'))),
+          one.hidden && button('지금 열기', () => ask('지금 열까요?', '링크를 아는 모두가 바로 글을 읽을 수 있어요.', '열기', () => send('open'))))),
       h('section', { className: 'panel' }, h('h2', {}, '가족에게 보낼 링크'), h('p', { className: 'small' }, '받은 사람은 로그인 없이 이 주소를 열어 모인 글을 보고 바로 이어 써요. 링크를 아는 사람은 누구나 들어올 수 있으니 우리 가족 대화방에만 보내 주세요.'), h('div', { className: 'share' }, family, button('복사', () => copy(family, '가족 링크를 복사했어요.'))), h('div', { className: 'actions start' }, button('카톡으로 공유하기', () => share(board, one.link, notes), 'primary'))),
       h('div', { className: 'two' },
         at.key && h('section', { className: 'panel warn' }, h('h2', {}, '나만 볼 관리 링크'), h('p', { className: 'small' }, '이 화면으로 다시 들어오는 열쇠예요. 잃어버리면 되찾을 수 없으니 나에게 보내 두세요. 가족에게는 보내지 마세요.'), h('div', { className: 'share' }, secret, button('복사', () => copy(secret, '관리 링크를 복사했어요. 나만 보는 곳에 붙여 넣어 두세요.')))),
@@ -121,7 +121,7 @@ export function makeFamily(kit) {
   function keepPanel(one, send) {
     if (!one.keep) return h('section', { className: 'panel' }, h('h2', {}, '지울 때까지 남아요'), h('p', { className: 'small' }, '6개월에 한 번은 로그인해 주세요. 오래 쓰지 않은 계정은 롤링페이퍼와 함께 정리돼요.'));
     return h('section', { className: 'panel' }, h('h2', {}, ending(one)), h('p', { className: 'small' }, one.keep.can ? '더 두려면 1년 더 보관을 신청해 주세요. 이 계정에 다음 해 4월 1일까지 남아요. 저장해 두면 더 안전해요.' : one.keep.undo ? '1년 더 보관을 신청했어요. 다음 해 3월에 다시 신청할 수 있어요.' : '지워지는 해 3월부터 1년 더 보관을 신청할 수 있어요.'),
-      (one.keep.can || one.keep.undo) && h('div', { className: 'actions start' }, one.keep.can && act('1년 더 보관하기', async () => { await send(true); say('1년 더 보관할게요.'); }, 'primary'), one.keep.undo && act('보관 신청 취소', async () => { await send(false); say('신청을 취소했어요.'); })));
+      (one.keep.can || one.keep.undo) && h('div', { className: 'actions start' }, one.keep.can && act('1년 더 보관하기', async () => { await send(true); say('1년 더 보관할게요.'); }, 'soft'), one.keep.undo && act('보관 신청 취소', async () => { await send(false); say('신청을 취소했어요.'); })));
   }
 
   // ── 목록 ─────────────────────────────
@@ -147,7 +147,7 @@ export function makeFamily(kit) {
     const soon = [...boards.filter(one => one.keep?.can).map(one => [one, `#/b/${one.id}`, `/boards/${one.id}/keep`]), ...papers.filter(one => one.keep?.can).map(one => [one, `#/p/${one.id}`, `/papers/${one.id}/keep`])];
     if (!soon.length) return null;
     return h('section', { className: 'care' }, h('h2', {}, `${dayText(dayOf(Math.min(...soon.map(([one]) => one.expiresAt)))).replace(/^\d+년 /, '')}에 지워지는 롤링페이퍼 ${soon.length}개`), h('p', { className: 'small' }, '간직하려면 열어서 저장하거나, 1년 더 보관을 신청해 주세요. 지워진 뒤에는 되돌릴 수 없어요.'),
-      h('ul', { className: 'leaving' }, soon.map(([one, href, path]) => h('li', {}, h('strong', {}, one.title), h('div', { className: 'actions' }, h('a', { className: 'btn', href }, '열어서 저장'), act('1년 더 보관', async () => { await call(path, { keep: true }); say('1년 더 보관할게요.'); await kit.start(); }, 'primary'))))));
+      h('ul', { className: 'leaving' }, soon.map(([one, href, path]) => h('li', {}, h('strong', {}, one.title), h('div', { className: 'actions' }, h('a', { className: 'btn', href }, '열어서 저장'), act('1년 더 보관', async () => { await call(path, { keep: true }); say('1년 더 보관할게요.'); await kit.start(); }, 'soft'))))));
   }
   const open = () => { const at = place(); if (!at) return kit.start(); return at.kind === 'family' ? visit(at.token) : manage(at); };
   return { change, create, home, keepPanel, leaving, local, open, shelf, name: () => read('rolling-name', ''), refresh: () => { if (!playing()) void open(); } };

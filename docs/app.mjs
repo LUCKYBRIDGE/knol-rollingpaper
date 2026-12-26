@@ -18,11 +18,23 @@ function setShown(data) { shown = data; dress(data?.board); }
 
 let quiet = 0;
 const say = text => { clearTimeout(quiet); notice.textContent = text; if (text) quiet = setTimeout(() => { notice.textContent = ''; }, 7000); };
+/** 누른 단추가 다시 그려져 사라지면, 같은 자리의 다음 글(없으면 같은 이름의 단추나 지금 탭)로 초점을 옮긴다. 키보드로 이어서 읽고 확인할 수 있다. */
+function holdPlace(target) {
+  if (document.activeElement !== target || !main.contains(target)) return () => {};
+  const cards = () => [...main.querySelectorAll('.review')], at = cards().indexOf(target.closest('.review')), name = target.textContent, keyed = target.matches(':focus-visible'), here = location.hash;
+  return () => {
+    if (target.isConnected) { if (document.activeElement === document.body) target.focus({ preventScroll: true }); return; }
+    if (location.hash !== here || ![document.body, main].includes(document.activeElement) || document.querySelector('dialog[open]')) return;
+    const list = cards(), card = at < 0 ? null : list[Math.min(at, list.length - 1)], same = scope => [...scope.querySelectorAll('button')].find(one => one.textContent === name);
+    const next = target.type === 'checkbox' ? card?.querySelector('[type=checkbox]') : card ? same(card) ?? card.querySelector('button') : at < 0 && same(main);
+    (next || main.querySelector('.tab[aria-pressed=true]') || main).focus({ preventScroll: !keyed });
+  };
+}
 async function busy(target, work) {
   if (target.disabled) return;
-  target.disabled = true; const wait = setTimeout(() => target.setAttribute('aria-busy', 'true'), 250); // 금방 끝나는 일에는 기다림을 보이지 않는다.
+  const back = holdPlace(target); target.disabled = true; const wait = setTimeout(() => target.setAttribute('aria-busy', 'true'), 250); // 금방 끝나는 일에는 기다림을 보이지 않는다.
   try { await work(); } catch (error) { say(messageOf(error)); if (needsLogin(error)) await start(); }
-  finally { clearTimeout(wait); target.removeAttribute('aria-busy'); target.disabled = false; }
+  finally { clearTimeout(wait); target.removeAttribute('aria-busy'); target.disabled = false; back(); }
 }
 const act = (text, work, kind) => button(text, event => busy(event.currentTarget, work), kind);
 const login = onDone => openLogin({ story: storyOrigin(), from: 'rolling', onClose: changed => { if (changed) onDone(); } });
@@ -167,10 +179,10 @@ function settings(board, kin = null) {
   const style = lookOf(board ?? (kin && { options: FAMILY_LOOK })), gifts = giftPicker(style.gift), dates = toggle('쓴 날짜 보여 주기', '날짜만 보이고 시각은 보이지 않아요. 글마다 따로 바꿀 수도 있어요.', style.dates), decorate = toggle('스티커 쓰기', '끄면 글만 쓸 수 있어요.', style.decorate);
   const select = (id, name, list, value) => { const box = h('select', { id }, list.map(([key, text]) => h('option', { value: key, selected: key === value }, text))); return { box, row: h('div', {}, h('label', { htmlFor: id }, name), box) }; };
   const order = select('f-order', '글을 놓는 차례', Object.entries(ORDERS), style.order), length = select('f-length', '한 글의 길이', LENGTHS.map(size => [size, `${size}자까지`]), style.length);
-  let rod = style.look; const looks = h('fieldset', { className: 'looks' }, h('legend', {}, '글을 붙이는 족자'), Object.entries(LOOKS).map(([key, name]) => h('label', { className: `look-${key}` }, h('input', { type: 'radio', name: 'look', value: key, checked: key === rod, onchange: () => { rod = key; } }), h('i', { 'aria-hidden': 'true' }), h('span', {}, name))));
-  let hand = style.hand; const hands = h('fieldset', { className: 'looks hands' }, h('legend', {}, '글씨체'), Object.entries(HANDS).map(([key, { name }]) => h('label', { 'data-hand': key }, h('input', { type: 'radio', name: 'hand', value: key, checked: key === hand, onchange: () => { hand = key; } }), h('b', { 'aria-hidden': 'true' }, '고마워'), h('span', {}, name))));
+  let rod = style.look; const looks = h('fieldset', { className: 'looks pick' }, h('legend', {}, '글을 붙이는 족자'), Object.entries(LOOKS).map(([key, name]) => h('label', { className: `look-${key}` }, h('input', { type: 'radio', name: 'look', value: key, checked: key === rod, onchange: () => { rod = key; } }), h('i', { 'aria-hidden': 'true' }), h('span', {}, name))));
+  let hand = style.hand; const hands = h('fieldset', { className: 'looks hands pick' }, h('legend', {}, '글씨체'), Object.entries(HANDS).map(([key, { name }]) => h('label', { 'data-hand': key }, h('input', { type: 'radio', name: 'hand', value: key, checked: key === hand, onchange: () => { hand = key; } }), h('b', { 'aria-hidden': 'true' }, '고마워'), h('span', {}, name))));
   const who = h('fieldset', { className: 'who', hidden: true }, h('legend', {}, '누가 받나요?'), (roster ?? []).map(student => h('label', {}, h('input', { type: 'checkbox', onchange: event => { if (event.target.checked) targets.add(student.id); else targets.delete(student.id); } }), h('span', {}, label(student)))));
-  const kinds = h('fieldset', { className: 'kinds' }, h('legend', {}, '어떻게 쓸까요?'), Object.entries(KINDS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'kind', value: key, checked: key === kind, onchange: () => pickKind(key) }), h('b', {}, name), h('span', { className: 'small' }, text))));
+  const kinds = h('fieldset', { className: 'kinds pick' }, h('legend', {}, '어떻게 쓸까요?'), Object.entries(KINDS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'kind', value: key, checked: key === kind, onchange: () => pickKind(key) }), h('b', {}, name), h('span', { className: 'small' }, text))));
   function pickKind(key) { kind = key; kinds.querySelector(`[value=${key}]`).checked = true; who.hidden = key !== 'some'; }
   const form = h('form', { onsubmit: async event => {
     event.preventDefault(); if (save.disabled) return;
@@ -205,11 +217,11 @@ function teacherBoard(data) {
     say(skipped ? `그 사이 학생이 고친 글 ${skipped}개는 그대로 두었어요. 다시 읽어 주세요.` : status === 'approved' ? '확인했어요.' : '학생에게 돌려보냈어요.');
   };
   const writer = note => note.guest ? `${note.guest} 씀 (로그인 없이)` : note.from === null ? '선생님이 씀' : look.writers ? `${nameOf.get(note.from) ?? '알 수 없음'} 씀` : null;
-  const card = note => h('article', { className: 'review' }, paper(note), h('footer', {}, flagged.has(note) && h('p', { className: 'flags' }, flagged.get(note).map(key => h('span', { className: key }, FLAGS[key]))), h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, writer(note) && ` · ${writer(note)}`, note.updatedAt && ` · ${dayText(dayOf(note.updatedAt))}`, note.status !== 'approved' && ` · ${note.status === 'returned' ? '돌려보냄' : '확인 전'}`),
-    board.options && h('label', { className: 'check date' }, h('input', { type: 'checkbox', checked: note.showDate ?? board.options.dates, onchange: async event => { const box = event.target, on = box.checked; box.disabled = true; try { await change(id, '/date', { note: note.id, shown: on === board.options.dates ? null : on }); say(on ? '이 글의 쓴 날짜를 보여 줘요.' : '이 글의 쓴 날짜를 숨겨요.'); } catch (problem) { box.checked = !on; box.disabled = false; say(messageOf(problem)); } } }), '쓴 날짜 보이기'),
-    (note.from !== null || note.guest) && h('div', { className: 'actions' }, note.status !== 'returned' && act(board.open ? '숨기기' : '돌려보내기', () => review('returned', [note])), note.status !== 'approved' && act('확인', () => review('approved', [note]), 'primary'))));
-  const tab = (key, text) => h('button', { type: 'button', className: 'tab', 'aria-pressed': String(look.tab === key), onclick: () => { look.tab = key; look.student = null; redraw(); } }, text);
-  const writers = h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: look.writers, onchange: event => { look.writers = event.target.checked; redraw(); } }), '쓴 사람 보기');
+  const card = note => h('article', { className: 'review' }, paper(note), h('footer', {}, flagged.has(note) && h('p', { className: 'flags' }, flagged.get(note).map(key => h('span', { className: key }, FLAGS[key]))), h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, writer(note) && ` · ${writer(note)}`, note.updatedAt && ` · ${dayText(dayOf(note.updatedAt))}`, note.status !== 'approved' && (look.tab !== 'check' || look.student) && ` · ${note.status === 'returned' ? '돌려보냄' : '확인 전'}`),
+    board.options && h('label', { className: 'check date' }, h('input', { type: 'checkbox', checked: note.showDate ?? board.options.dates, onchange: async event => { const box = event.target, on = box.checked, back = holdPlace(box); box.disabled = true; try { await change(id, '/date', { note: note.id, shown: on === board.options.dates ? null : on }); say(on ? '이 글의 쓴 날짜를 보여 줘요.' : '이 글의 쓴 날짜를 숨겨요.'); } catch (problem) { box.checked = !on; box.disabled = false; say(messageOf(problem)); } back(); } }), '날짜 보이기'),
+    (note.from !== null || note.guest) && h('div', { className: 'actions' }, note.status !== 'returned' && act(board.open ? '숨기기' : '돌려보내기', () => review('returned', [note]), 'plain'), note.status !== 'approved' && act('확인', () => review('approved', [note]), 'soft'))));
+  const tab = (key, text) => h('button', { type: 'button', className: 'tab', 'aria-pressed': String(look.tab === key), onclick: () => { look.tab = key; look.student = null; redraw(); main.querySelector('.tab[aria-pressed=true]').focus({ preventScroll: true }); } }, text);
+  const writers = h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: look.writers, onchange: event => { look.writers = event.target.checked; redraw(); main.querySelector('.tabs [type=checkbox]').focus({ preventScroll: true }); } }), '쓴 사람 보기');
   const chosen = given.find(student => student.id === (shared ? 'class' : look.student));
   const odd = waiting.filter(note => flagged.has(note)), fine = waiting.filter(note => !flagged.has(note)), care = shared ? [] : needCare(given, students.length), silent = writing.filter(student => !student.written);
   const invite = link => { const url = `${location.origin}${location.pathname}#/g/${link}`, box = h('input', { readOnly: true, value: url, 'aria-label': '초대 링크', onfocus: event => event.target.select() });
@@ -253,11 +265,13 @@ function teacherBoard(data) {
     const scene = again => gift({ id, board, title: board.title, who: label(student), received, exit, after: unroll => show(exit(), h('div', { className: 'head' }, h('h1', {}, board.title), h('div', { className: 'actions' }, button(taleOf(board).again, () => scene(true)))), letters(label(student), received, unroll, board)) }, again);
     scene();
   };
+  // 읽을 글이나 채울 글이 남아 있으면 그 일이 먼저다. 노란 단추가 한 화면에 둘이 되지 않게 한다.
+  const ready = notes.length > 0 && !waiting.length && !care.length && !chosen;
   show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badges' }, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), board.kind && board.kind !== 'each' && h('span', { className: 'badge kind' }, board.kind === 'some' ? `${people.map(label).join(', ')}에게` : KINDS.class[0])), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance)),
     h('div', { className: 'actions' }, act('새로 고침', () => route(), 'plain'), button('설정', () => settings(board)), button('모두 인쇄', () => printPapers(data, people)),
       data.stickers && !board.open && act(board.locked ? '쓰기 다시 열기' : '쓰기 멈추기', async () => { await change(id, '/lock', { locked: !board.locked }); say(board.locked ? '다시 쓸 수 있어요.' : '학생은 이제 읽기만 할 수 있어요.'); }),
       board.open ? act('공개 멈추기', () => change(id, '/update', { title: board.title, guidance: board.guidance, opensAt: null }))
-        : button('지금 공개', () => { const pick = board.options && giftPicker(board.options.gift); ask('지금 공개할까요?', waiting.length ? `아직 확인하지 않은 글 ${waiting.length}개는 보이지 않아요. 공개하면 학생은 더 쓸 수 없어요.` : '학생이 자기가 받은 글을 볼 수 있어요. 공개하면 더 쓸 수 없어요.', '공개', () => change(id, '/open', pick ? { options: { gift: pick.value } } : {}), pick?.row); }, waiting.length ? '' : 'primary'))), // 읽을 글이 남아 있으면 읽기가 먼저다.
+        : button('지금 공개', () => { const pick = board.options && giftPicker(board.options.gift); ask('지금 공개할까요?', waiting.length ? `아직 확인하지 않은 글 ${waiting.length}개는 보이지 않아요. 공개하면 학생은 더 쓸 수 없어요.` : '학생이 자기가 받은 글을 볼 수 있어요. 공개하면 더 쓸 수 없어요.', '공개', () => change(id, '/open', pick ? { options: { gift: pick.value } } : {}), pick?.row); }, ready ? 'primary' : ''))),
     students.length ? null : h('p', { className: 'tip' }, '학급에 학생이 없어요. 놀스토리의 학생 화면에서 학생을 먼저 만들어 주세요. ', h('a', { href: `${storyOrigin()}/teacher?tab=students` }, '학생 만들러 가기')),
     h('div', { className: 'bar tabs' }, h('div', { role: 'group', 'aria-label': '보기' }, tab('now', '한눈에'), tab('check', `확인할 글 ${waiting.length}`), tab('people', shared ? '우리 반 종이' : `학생별 ${people.length}`)), writers), ...body,
     h('p', { className: 'end' }, button('롤링페이퍼 지우기', () => ask('이 롤링페이퍼를 지울까요?', `글 ${notes.length}개가 함께 지워지고 되돌릴 수 없어요. 간직하려면 먼저 인쇄해 주세요.`, '지우기', async () => { await call(`/boards/${id}/delete`, {}); location.hash = '#/'; say('지웠어요.'); }), 'quiet')));
@@ -281,7 +295,7 @@ function print(sheets) {
 // ── 학생 ─────────────────────────────
 const opened = id => { try { return sessionStorage.getItem(`opened-${me?.personId ?? 'guest'}-${id}`) === '1'; } catch { return false; } };
 const remember = id => { try { sessionStorage.setItem(`opened-${me?.personId ?? 'guest'}-${id}`, '1'); } catch { /* 저장을 막은 브라우저에서는 매번 펼친다. */ } };
-const giftPicker = chosen => { const pick = { value: chosen }; pick.row = h('fieldset', { className: 'gifts' }, h('legend', {}, '어떤 모습으로 전할까요?'), Object.entries(GIFTS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'gift', value: key, checked: key === chosen, onchange: () => { pick.value = key; } }), artOf(key, 'sealed', 0), h('b', {}, name), h('span', { className: 'small' }, text)))); return pick; };
+const giftPicker = chosen => { const pick = { value: chosen }; pick.row = h('fieldset', { className: 'gifts pick' }, h('legend', {}, '어떤 모습으로 전할까요?'), Object.entries(GIFTS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'gift', value: key, checked: key === chosen, onchange: () => { pick.value = key; } }), artOf(key, 'sealed', 0), h('b', {}, name), h('span', { className: 'small' }, text)))); return pick; };
 function studentBoard({ board, me: self, students, received }, unroll = false) {
   const jarOf = again => gift({ id: board.id, board, title: board.title, who: label(whose), received, exit: back, seen: () => remember(board.id), after: unroll => studentBoard(shown, unroll) }, again);
   const mine = students.filter(student => student.note), written = mine.length, shared = board.kind === 'class', whose = shared ? students[0] ?? { number: 0, name: '우리 반' } : self;
@@ -357,13 +371,13 @@ function write(id, to, note, teaches) {
     if (!kin && area.value.includes('__')) { error.textContent = '빈칸(____)을 네 이야기로 채워 주세요.'; fillBlank(0); return; }
     const found = teaches || kin ? [] : concerns(area.value, others);
     if (found.length && agreed !== area.value) {
-      nudge.hidden = false; nudge.replaceChildren(h('p', {}, ADVICE[found[0]]), h('div', { className: 'actions' }, button('이대로 저장', () => { agreed = area.value; form.requestSubmit(); }), button('더 써 볼게요', () => { nudge.hidden = true; area.focus(); }, 'primary')));
-      nudge.scrollIntoView({ block: 'nearest' }); nudge.querySelector('.primary').focus(); return;
+      nudge.hidden = false; nudge.replaceChildren(h('p', {}, ADVICE[found[0]]), h('div', { className: 'actions' }, button('이대로 저장', () => { agreed = area.value; form.requestSubmit(); }), button('더 써 볼게요', () => { nudge.hidden = true; area.focus(); }, 'soft')));
+      nudge.scrollIntoView({ block: 'nearest' }); nudge.querySelector('.soft').focus(); return;
     }
     void send(save, '/note', { to: to.id, body: area.value, color, ...(decorates ? { stickers: picked } : {}), ...(signer ? { name: signer.value.trim() } : {}) }, teaches ? '저장했어요.' : kin ? (shown.board.hidden ? `${TALES[style.gift].saved} 열리는 날 모두에게 보여요.` : '글을 붙였어요. 이 링크로 들어온 모두가 볼 수 있어요.') : `${TALES[style.gift].saved} 선생님이 확인하면 전해져요.`);
   } }, note?.status === 'returned' && h('p', { className: 'tip' }, '선생님이 다시 써 달라고 했어요. 친구가 읽고 기분 좋을 말로 고쳐 보세요.'),
   signer && h('label', { htmlFor: 'f-name' }, '내 이름'), signer, h('div', { className: 'desk' }, h('div', { className: 'writing' }, h('label', { htmlFor: 'f-body', className: 'hidden' }, '전하고 싶은 말'), sheet, left, nudge, guide),
-    h('div', { className: 'tools' }, h('fieldset', { className: 'papers' }, h('legend', {}, '종이 고르기'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; dress(); } })))),
+    h('div', { className: 'tools' }, h('fieldset', { className: 'papers pick' }, h('legend', {}, '종이 고르기'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; dress(); } })))),
       decorates && h('div', { className: 'tray', role: 'group', 'aria-label': '스티커 붙이기' }, h('p', {}, `스티커 붙이기 (${STICKER_MAX}개까지)`), STICKERS.map((name, kind) => h('button', { type: 'button', title: name, 'aria-label': `${name} 붙이기`, onclick: () => { if (picked.length < STICKER_MAX) { picked.push(kind); dress(); } else error.textContent = `스티커는 ${STICKER_MAX}개까지 붙일 수 있어요. 종이에 붙인 것을 누르면 떼어져요.`; } }, sticker(kind)))),
       ideas)),
   error, h('div', { className: 'actions' }, note && button('지우기', event => { const target = event.currentTarget; if (confirm('이 글을 지울까요?')) void send(target, '/erase', { to: to.id }, '지웠어요.'); }, 'quiet'), button('닫기', () => leave(), 'plain'), save));
@@ -408,7 +422,7 @@ function save({ board, who = '', received = [], link = '', early = false }) {
           if (!can) { keeper.download(files); note.textContent = '파일을 저장했어요. 카톡 대화방에 끌어다 놓으면 보내져요.'; return; }
           try { await navigator.share({ files }); } catch (problem) { if (problem?.name !== 'AbortError') note.textContent = '보내지 못했어요. 저장하기로 저장한 다음 카톡 대화방에 넣어 주세요.'; }
         };
-        spot.replaceChildren(h('p', {}, hint(files)), h('div', { className: 'actions start' }, button('저장하기', keep), button('보내기', send, 'primary')), note, h('div', { className: 'pictures' }, look(files))); made = true;
+        spot.replaceChildren(h('p', {}, hint(files)), h('div', { className: 'actions start' }, button('저장하기', keep), button('보내기', send, link ? 'soft' : 'primary')), note, h('div', { className: 'pictures' }, look(files))); made = true;
         spot.scrollIntoView({ block: 'nearest' });
       } catch (problem) { console.error(problem); spot.hidden = true; head.setAttribute('aria-expanded', 'false'); error.textContent = problem?.code === 'NO_VIDEO' ? '이 브라우저는 영상을 만들지 못해요. 크롬이나 사파리의 새 버전으로 열거나, 이미지로 보내 주세요.' : '만들지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'; }
       finally { delete choices.dataset.busy; for (const one of choices.querySelectorAll('.choice')) one.disabled = false; }
@@ -417,7 +431,7 @@ function save({ board, who = '', received = [], link = '', early = false }) {
   };
   const size = files => `${(files.reduce((sum, file) => sum + file.size, 0) / 1048576).toFixed(1)}MB`;
   choices.append(...[
-    !apple && choice('HTML', '받는 사람이 직접 선물을 열어요. 안드로이드와 컴퓨터용이라, 아이폰을 쓰는 분에게는 영상을 보내 주세요.', keeper => keeper.toHtml(given), '파일을 만드는 중이에요.', files => `다 됐어요(${size(files)}). 받은 파일은 크롬으로 열어 달라고 알려 주세요.`),
+    !apple && choice('열어 보는 선물 파일(HTML)', '받는 사람이 직접 선물을 열어요. 안드로이드와 컴퓨터용이라, 아이폰을 쓰는 분에게는 영상을 보내 주세요.', keeper => keeper.toHtml(given), '파일을 만드는 중이에요.', files => `다 됐어요(${size(files)}). 받은 파일은 크롬으로 열어 달라고 알려 주세요.`),
     choice('영상', '모든 기기에서 바로 재생돼요. 연출이 펼쳐지고 글이 천천히 지나가요.', async (_, onProgress) => (await import('./film.mjs')).toFilm(given, onProgress, signal), '영상을 만드는 중이에요. 이 화면을 켜 둔 채 기다려 주세요.', files => `영상이 다 됐어요(${size(files)}).`, ([file]) => h('video', { src: show(file), controls: true, playsInline: true, muted: true })),
     choice('이미지', '글만 한눈에 보여요.', keeper => keeper.toImages(given), '그림을 만드는 중이에요.', files => files.length > 1 ? `글이 많아 ${files.length}장으로 나눴어요.` : '그림이 다 됐어요.', files => files.map(file => h('img', { src: show(file), alt: file.name }))),
   ].filter(Boolean));

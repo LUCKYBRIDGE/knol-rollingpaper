@@ -4,6 +4,7 @@ import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasT
 import { HANDS, fontOf } from './core.mjs';
 import { arrange, makeBouquet } from './bouquet.mjs';
 import { makeCranes, makeMixed } from './crane.mjs';
+import { makeLens } from './lens.mjs';
 import { EVE, hang, makeTree } from './tree.mjs';
 import { NOISE, SKY, constellation, makeNight } from './night.mjs';
 
@@ -13,20 +14,24 @@ const swing = t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 /** 같은 병은 늘 같은 모습이 되도록 씨앗이 있는 난수를 쓴다. */
 const seeded = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const HEIGHT = 7.4, NEAR = 3;
-/** 벽 색. 창으로 든 햇빛과 화분 그림자가 천천히 흔들린다. 상판 끝도 같은 색으로 흐려져 초점이 나간 것처럼 보인다. */
+/** 선물마다 다른 사진 분위기: 빛 번짐과 그것이 시작되는 밝기, 맞닿은 곳의 그늘 색, 가장자리 어둠. */
+const LIGHT = { crane: { bloom: .22, cut: .86 }, flower: { bloom: .2, cut: .86 }, star: { bloom: .8, cut: .5, tint: [.3, .32, .5], frame: .45 }, tree: { bloom: .75, cut: .55, tint: [.3, .2, .2], frame: .45 } };
+/** 벽 색. 회벽의 잔 요철 위로 창으로 든 햇빛과 화분 그림자가 천천히 흔들린다. 상판 끝도 같은 색으로 흐려져 초점이 나간 것처럼 보인다. */
 const WALL = `${NOISE}
 uniform float uTime, uJar, uPale, uGone;
-float box(vec2 p, vec2 c, vec2 r, float s){ vec2 d = abs(p - c) - r; return smoothstep(s, -s, max(d.x, d.y)); }
+float box(vec2 p, vec2 c, vec2 r, float s){ vec2 d = abs(p - c) - r; return smoothstep(s, -s, d.x) * smoothstep(s, -s, d.y); }
 vec3 wall(vec2 p){
-  vec3 tone = mix(vec3(.60, .50, .39), vec3(.80, .71, .58), smoothstep(-6., 7., p.x * -.55 + p.y));
-  tone *= .97 + .05 * fbm(p * 1.3);
-  vec2 q = vec2(p.x + p.y * .34, p.y - p.x * .1); float sway = sin(uTime * .5) * .07, sun = 0.;
-  for(int i = 0; i < 2; i++) for(int j = 0; j < 3; j++) sun += box(q, vec2(-1.5 + float(i) * 2.5, 1.1 + float(j) * 2.3), vec2(1.08, .98), .24);
+  vec3 tone = mix(vec3(.47, .39, .305), vec3(.77, .68, .56), smoothstep(-7., 8., p.x * -.62 + p.y));
+  float rough = fbm(p * 7.) - fbm(p * 7. + vec2(.10, -.08)); tone *= .95 + .09 * fbm(p * .9) + .16 * rough;
+  vec2 q = vec2(p.x + p.y * .34, p.y - p.x * .1); float sway = sin(uTime * .5) * .06, sun = 0.;
+  // 멀리서 온 빛일수록 가장자리가 무르다. 위로 갈수록 창에서 멀다.
+  float soft = mix(.13, .34, smoothstep(0., 7., p.y));
+  for(int i = 0; i < 2; i++) for(int j = 0; j < 3; j++) sun += box(q, vec2(-1.5 + float(i) * 2.5, 1.1 + float(j) * 2.3), vec2(1.10, 1.0), soft);
   float leaf = 0.;
-  for(int i = 0; i < 9; i++){ float f = float(i); vec2 c = vec2(-3.1 + mod(f * 1.37, 3.3) + sway * (1. + f * .2), 1.4 + f * .52); vec2 d = q - c; float a = .6 + f * 1.9 + sway; d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d; leaf = max(leaf, smoothstep(1.25, .35, length(d / vec2(.78, .25)))); }
-  tone += vec3(.36, .31, .235) * sun * (1. - .72 * leaf);
+  for(int i = 0; i < 15; i++){ float f = float(i), side = mod(f, 2.) * 2. - 1.; vec2 c = vec2(-2.7 + f * .20 + sway * (1. + f * .12), 5.9 - f * .30 + .010 * f * f); c += vec2(.30, .16) * side * vec2(1., side); vec2 d = q - c; float a = side * .75 + .55 + .25 * sin(f * 2.3) + sway; d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d; float w = .15 * (1. - .55 * smoothstep(-.1, .55, d.x)); leaf = max(leaf, smoothstep(1.35, .35, length(vec2(d.x / .46, d.y / w)))); }
+  tone += vec3(.31, .26, .185) * sun * (1. - .78 * leaf) * (1. + .5 * rough) * mix(1., .78, smoothstep(2., 8., p.y));
   // 글을 읽는 화면에서는 같은 벽이 옅어진다.
-  return mix(tone, vec3(.91, .85, .755) + (tone - .7) * .16, uPale);
+  return mix(tone, vec3(.91, .85, .755) + (tone - .6) * .10, uPale);
 }`;
 
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
@@ -71,8 +76,12 @@ function cork(random) {
 /** 삼끈을 감은 매듭과 이름표. */
 function tie(name, ribbon, hand) {
   const group = new Group();
-  const twist = texture(canvas(64, 64, (g, w, h) => { g.fillStyle = '#bfa06f'; g.fillRect(0, 0, w, h); for (let i = -2; i < 5; i += 1) { const s = g.createLinearGradient(i * 21, 0, i * 21 + 21, 12); s.addColorStop(0, '#96764a'); s.addColorStop(.5, '#dcc59b'); s.addColorStop(1, '#96764a'); g.fillStyle = s; g.beginPath(); g.moveTo(i * 21, 0); g.lineTo(i * 21 + 21, 0); g.lineTo(i * 21 + 42, h); g.lineTo(i * 21 + 21, h); g.fill(); } }));
-  const rope = (length, tone = '#fff') => { const map = twist.clone(); map.repeat.set(length * 9, 1); return new MeshStandardMaterial({ map, bumpMap: map, bumpScale: .7, roughness: .97, color: tone, transparent: true, envMapIntensity: .6 }); };
+  // 삼끈: 세 가닥을 꼰 골과, 가닥을 따라 흐르는 가는 섬유. 겉에는 잔털이 인다.
+  const fibres = seeded(11), twist = texture(canvas(128, 128, (g, w, h) => {
+    for (let x = 0; x < w; x += 1) { const t = (x % 43) / 43, round = Math.sqrt(Math.max(0, 1 - (t * 2 - 1) ** 2)); g.fillStyle = `rgb(${88 + 92 * round},${66 + 80 * round},${40 + 60 * round})`; for (let y = 0; y < h; y += 2) g.fillRect((x + y * .336) % w, y, 1.6, 2); }
+    for (let i = 0; i < 900; i += 1) { const x = fibres() * w, y = fibres() * h; g.strokeStyle = fibres() < .5 ? `rgba(240,218,176,${.1 + fibres() * .4})` : `rgba(74,50,26,${.1 + fibres() * .35})`; g.lineWidth = .5 + fibres() * .6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 5 + fibres() * 7, y + 16 + fibres() * 16); g.stroke(); }
+  }));
+  const rope = (length, tone = '#fff') => { const map = twist.clone(); map.repeat.set(length * 5, 1); return new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.6, roughness: 1, color: tone, transparent: true, envMapIntensity: .35 }); };
   const add = (geometry, material) => { const m = new Mesh(geometry, material); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
   for (let i = 0; i < 4; i += 1) { const ring = add(new TorusGeometry(.655, .032, 10, 90), rope(4)); ring.position.y = 2.42 + i * .058; ring.rotation.set(Math.PI / 2 + (i % 2 ? .025 : -.02), 0, i); }
   const string = (points, radius = .027) => add(new TubeGeometry(new CatmullRomCurve3(points.map(p => new Vector3(...p))), 60, radius, 8), rope(1.4));
@@ -81,6 +90,12 @@ function tie(name, ribbon, hand) {
   const tails = [string([[0, 2.5, z + .03], [.07, 2.36, z + .13], [.2, 2.24, .9], [.3, 2.17, .97]])];
   string([[0, 2.5, z + .04], [-.08, 2.32, z + .16], [-.22, 2.08, 1.], [-.31, 1.84, 1.13], [-.297, 1.70, 1.15], [-.288, 1.668, 1.115], [-.286, 1.68, 1.06], [-.27, 1.82, 1.05], [-.17, 2.08, .99], [-.02, 2.36, z + .12]], .017);
   for (const [x, lean] of [[-.03, .16], [.028, -.1]]) { const knot = add(new TorusGeometry(.062, .031, 10, 24), rope(.5)); knot.scale.set(.8, 1.15, 1); knot.position.set(x, 2.5, z + .055); knot.rotation.set(0, Math.PI / 2 + lean * 2, lean); }
+  // 잔털. 끈에서 비스듬히 일어난 가는 섬유가 있어야 플라스틱처럼 보이지 않는다.
+  const hairs = [], from = new Vector3(), out = new Vector3(); let index = 0;
+  const hair = (x, y, z, dx, dy, dz) => { const l = .02 + fibres() * .055, w = .0016; hairs.push(x - w, y - w, z, x + w, y + w, z, x + dx * l, y + dy * l, z + dz * l); };
+  for (let i = 0; i < 420; i += 1) { const a = fibres() * TAU, ring = i % 4, t = fibres() * TAU, c = Math.cos(t), s = Math.sin(t); hair(Math.cos(a) * (.655 + .03 * c), 2.42 + ring * .058 + .03 * s, Math.sin(a) * (.655 + .03 * c), Math.cos(a) * c - Math.sin(a) * .8, s, Math.sin(a) * c + Math.cos(a) * .8); }
+  for (const mesh of [...loops, ...tails]) { const at = mesh.geometry.attributes.position, face = mesh.geometry.attributes.normal; for (let i = 0; i < 90; i += 1) { index = Math.floor(fibres() * at.count); from.fromBufferAttribute(at, index); out.fromBufferAttribute(face, index); hair(from.x, from.y, from.z, out.x + fibres() - .5, out.y + fibres() - .5, out.z + fibres() - .5); } }
+  const fuzz = new BufferGeometry(); fuzz.setAttribute('position', new BufferAttribute(new Float32Array(hairs), 3)); fuzz.computeVertexNormals(); const down = add(fuzz, new MeshStandardMaterial({ color: '#cbb088', roughness: 1, side: DoubleSide, transparent: true, opacity: .75, envMapIntensity: .5 })); down.castShadow = false; loops.push(down);
   const face = texture(canvas(640, 360, (g, w, h) => {
     g.beginPath(); g.moveTo(70, 8); g.lineTo(w - 26, 8); g.quadraticCurveTo(w - 8, 8, w - 8, 26); g.lineTo(w - 8, h - 26); g.quadraticCurveTo(w - 8, h - 8, w - 26, h - 8); g.lineTo(70, h - 8); g.lineTo(8, h / 2 + 62); g.lineTo(8, h / 2 - 62); g.closePath(); g.clip();
     g.fillStyle = '#ead7b4'; g.fillRect(0, 0, w, h);
@@ -91,7 +106,7 @@ function tie(name, ribbon, hand) {
     g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(50, h / 2, 13, 0, TAU); g.fill();
     g.globalCompositeOperation = 'source-over'; g.strokeStyle = ribbon; g.lineWidth = 9; g.beginPath(); g.arc(50, h / 2, 19, 0, TAU); g.stroke();
   }));
-  const tag = add(new PlaneGeometry(1.16, .65, 12, 1), new MeshStandardMaterial({ map: face, roughness: .9, side: DoubleSide, alphaTest: .5, transparent: true, envMapIntensity: .6 }));
+  const tag = add(new PlaneGeometry(1.16, .65, 12, 1), new MeshStandardMaterial({ map: face, bumpMap: face, bumpScale: .5, roughness: .9, side: DoubleSide, alphaTest: .5, transparent: true, envMapIntensity: .6 }));
   const bend = tag.geometry.attributes.position; for (let i = 0; i < bend.count; i += 1) bend.setZ(i, -.1 * bend.getX(i) ** 2 * 1.6); tag.geometry.computeVertexNormals();
   // 구멍을 축으로 흔들린다.
   tag.geometry.translate(.489, 0, .038); tag.position.set(-.288, 1.668, 1.11); tag.rotation.set(-.05, .1, -.1);
@@ -100,17 +115,20 @@ function tie(name, ribbon, hand) {
 
 function glass(light) {
   const out = [[0, 0], [.7, 0], [.86, .02], [.96, .09], [1, .22], [1.005, 1.5], [.99, 1.72], [.93, 1.92], [.82, 2.1], [.71, 2.23], [.645, 2.34], [.63, 2.46], [.63, 2.66], [.66, 2.72], [.7, 2.765], [.705, 2.82], [.67, 2.86], [.62, 2.862], [.585, 2.83], [.575, 2.7], [.572, 2.4], [.64, 2.24], [.75, 2.07], [.86, 1.88], [.915, 1.7], [.93, 1.5], [.925, .28], [.88, .17], [.78, .12], [.4, .16], [0, .18]];
-  const curve = new CatmullRomCurve3(out.map(([x, y]) => new Vector3(x, y, 0)), false, 'centripetal');
-  const shape = new LatheGeometry(curve.getPoints(180).map(p => new Vector2(Math.max(0, p.x), p.y)), light ? 64 : 128);
+  const lathe = profile => new LatheGeometry(new CatmullRomCurve3(profile.map(([x, y]) => new Vector3(x, y, 0)), false, 'centripetal').getPoints(profile.length * 6).map(p => new Vector2(Math.max(0, p.x), p.y)), light ? 64 : 128);
+  // 겉면에서 한 번만 휘게 한다. 안팎을 모두 휘게 하면 안쪽 학이 겹쳐 보인다. 비침과 테두리는 안팎 모두에 있다.
+  const shape = lathe(out), skin = light ? shape : lathe(out.slice(0, 18));
   const material = light
     ? new MeshPhysicalMaterial({ color: '#eaf6f2', roughness: .04, transparent: true, opacity: .2, side: DoubleSide, depthWrite: false, envMapIntensity: 1.6 })
-    : new MeshPhysicalMaterial({ color: '#fff', roughness: 0, transmission: 1, ior: 1.17, thickness: .22, attenuationColor: new Color('#cfe9e6'), attenuationDistance: 2.4, envMapIntensity: .32, side: DoubleSide });
-  const jar = new Mesh(shape, material);
+    : new MeshPhysicalMaterial({ color: '#fff', roughness: 0, transmission: 1, ior: 1.2, thickness: .2, attenuationColor: new Color('#cfe6e2'), attenuationDistance: 1.6, envMapIntensity: .3, depthWrite: false });
+  const jar = new Mesh(skin, material);
   if (!light) { // 겉면에 비친 창과 가장자리의 빛. 비침만 더하므로 안쪽 학을 가리지 않는다.
     const shine = new Mesh(shape, new MeshPhysicalMaterial({ color: '#000', roughness: .03, ior: 1.5, envMapIntensity: .85, transparent: true, depthWrite: false, blending: AdditiveBlending }));
+    // 방 안의 흐린 빛은 걷어 내고 창과 밝은 벽만 비치게 한다. 그래야 유리가 뿌옇지 않고 맑다.
+    shine.material.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = max(vec3(0.), outgoingLight - .16) * 1.25;\n#include <opaque_fragment>'); };
     shine.renderOrder = -1; jar.add(shine);
     // 유리는 가장자리로 갈수록 두꺼워 보이고 뒤가 어두워진다. 이 테두리가 없으면 비누 거품처럼 보인다.
-    const edge = new Mesh(shape, new ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec3 vN, vV; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -v.xyz; gl_Position = projectionMatrix * v; }', fragmentShader: 'varying vec3 vN, vV; void main(){ float f = 1. - abs(dot(normalize(vN), normalize(vV))); float a = .5 * smoothstep(.62, .93, f) * (1. - .55 * smoothstep(.95, 1., f)); gl_FragColor = vec4(vec3(.17, .25, .24), a); }' }));
+    const edge = new Mesh(shape, new ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec3 vN, vV; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -v.xyz; gl_Position = projectionMatrix * v; }', fragmentShader: 'varying vec3 vN, vV; void main(){ float f = 1. - abs(dot(normalize(vN), normalize(vV))); float a = .62 * smoothstep(.66, .97, f); gl_FragColor = vec4(vec3(.12, .17, .155), a); }' }));
     edge.renderOrder = -2; jar.add(edge);
   }
   return jar;
@@ -118,26 +136,31 @@ function glass(light) {
 
 /** 상판: 결이 긴 오크 나무. 병을 지난 빛이 만드는 그림자와 밝은 무늬를 함께 그린다. */
 function table(uniforms, WALL_ = WALL) {
-  const material = new MeshStandardMaterial({ roughness: .55, color: '#fff', envMapIntensity: .5 });
+  const material = new MeshStandardMaterial({ roughness: .55, color: '#fff', envMapIntensity: .22 });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt;\n${WALL_}\nfloat vGrain;`)
       .replace('#include <color_fragment>', `
         vec2 w = vAt.xz; float row = (w.y + .95) / 2.3, plank = floor(row), seam = abs(fract(row) - .5) * 2.3;
-        vec2 g = vec2(w.x * .22 + plank * 13.7, w.y * .95 + plank * 5.1);
-        float warp = fbm(g * vec2(1., 1.6)), ring = sin((g.y * 3. + warp * 5.5) * 5.) * .5 + .5, fine = fbm(vec2(w.x * 1.6 + plank * 9., w.y * 46.)), hair = noise(vec2(w.x * 4., w.y * 210.)), pore = smoothstep(.66, .9, noise(vec2(w.x * 2.6 + 3., w.y * 95.)));
-        vec3 oak = mix(vec3(.40, .265, .165), vec3(.63, .465, .315), clamp(.2 + .34 * ring + .5 * fine, 0., 1.)); oak *= .95 + .1 * hair; oak *= 1. - .16 * pore; oak *= .92 + .14 * hash(vec2(plank, 3.));
-        oak *= mix(.4, 1., smoothstep(1.146, 1.128, seam)); vGrain = fine;
+
+        // 통나무를 켠 자리: 나이테까지의 거리로 산 모양 결을 만들고, 봄재에 가는 물관을 촘촘히 새긴다.
+        float mine = hash(vec2(plank, 7.)), z = (fract(row) - .5) * 2.3 + (mine - .5) * .9, bow = fbm(vec2(w.x * .16 + plank * 9.1, plank)), wob = fbm(vec2(w.x * .55 + plank * 3.7, z * 1.7)) - .5;
+        float r2 = length(vec2(z + wob * .20, .16 + bow * 1.05 + w.x * .035)) * 11. + wob * 1.3, year = fract(r2), late = smoothstep(.30, .90, year) * smoothstep(1., .955, year);
+        float fibre = noise(vec2(w.x * 5. + plank * 9., w.y * 150.)), broad = fbm(vec2(w.x * .5 + plank * 4., w.y * 3.)), pore = smoothstep(.60, .82, noise(vec2(w.x * 7. + plank * 5., w.y * 120.))) * (1. - late * .8);
+        vec3 oak = mix(vec3(.505, .345, .212), vec3(.345, .212, .118), late * .72); oak *= .80 + .36 * broad; oak *= .93 + .14 * fibre; oak *= 1. - .34 * pore; oak *= .88 + .24 * mine; float fine = broad;
+        oak *= mix(.22, 1., smoothstep(1.147, 1.136, seam)); oak *= 1. + .16 * smoothstep(1.10, 1.13, seam) * smoothstep(1.142, 1.132, seam); vGrain = .5 * fibre + .5 * pore;
         // 병 바닥의 그늘, 해 반대쪽으로 길게 누운 유리 그림자(가장자리가 짙다), 가운데로 모인 햇빛.
-        oak *= 1. - .58 * uJar * smoothstep(1.22, .8, length(w));
+        oak *= 1. - uJar * (.42 * smoothstep(1.45, .85, length(w)) + .42 * smoothstep(1.10, .93, length(w - vec2(.02, -.02))) * smoothstep(.55, .9, length(w)) + .16 * smoothstep(.95, .2, length(w)));
         vec2 far = vec2(1.78, -1.56); float along = clamp(dot(w, far) / dot(far, far), 0., 1.), off = length(w - far * along), soft = .06 + along * .16;
         float shade = uJar * smoothstep(1. + soft, 1. - soft, off), rim = exp(-pow((off - .88) / .13, 2.));
         oak *= 1. - shade * (.24 + .26 * rim) * (1. - .25 * along);
         float across = (w.x * far.y - w.y * far.x) / length(far), spark = exp(-pow((across - .1) / (.1 + .16 * along), 2.)) * smoothstep(.12, .4, along) * smoothstep(1., .62, along), arc = exp(-pow((off - .62 - .1 * sin(along * 7.)) / .045, 2.)) * smoothstep(.2, .5, along) * smoothstep(1., .8, along);
         oak += vec3(1., .82, .55) * (spark * .5 + arc * .3) * (.6 + .5 * fbm(w * 6.)) * uJar;
         diffuseColor.rgb = oak;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = .42 + .35 * vGrain;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = .40 + .34 * vGrain;')
+      // 바니시를 얇게 먹인 상판에 창가의 밝은 벽이 흐릿하게 비친다. 비스듬히 볼수록 진하다.
+      .replace('#include <opaque_fragment>', 'vec3 look = normalize(vAt - cameraPosition), off3 = normalize(vec3(look.x, -look.y, look.z) + vec3(.05, .10, 0.) * (vGrain - .5)); if (off3.z < -.05) { float skim = .045 + .55 * pow(1. - abs(look.y), 5.); outgoingLight = mix(outgoingLight, wall((vAt + off3 * ((-5. - vAt.z) / off3.z)).xy) * .95, skim * (.85 - .4 * vGrain)); }\n#include <opaque_fragment>')
       .replace('#include <tonemapping_fragment>', '#include <tonemapping_fragment>\nvec3 ray = vAt - cameraPosition; vec2 behind = (cameraPosition + ray * ((-5. - cameraPosition.z) / ray.z)).xy; gl_FragColor.rgb = mix(gl_FragColor.rgb, wall(behind), smoothstep(-1.2, -4.4, vAt.z));');
   };
   const top = new Mesh(new PlaneGeometry(40, 32), material); top.rotation.x = -Math.PI / 2; top.position.z = 11.2; top.receiveShadow = true;
@@ -178,6 +201,9 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
   const renderer = new WebGLRenderer({ canvas: view, antialias: true, alpha: true, powerPreference: 'high-performance' });
   const random = seeded(seed), scene = new Scene(), camera = new PerspectiveCamera(28, 1, .1, 80), count = notes.length;
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.setClearAlpha(0);
+  let lens = set.lens === false ? null : makeLens(renderer, LIGHT[gift] ?? LIGHT.crane);
+  /** 장면 한 장을 화면에 옮긴다. */
+  const shoot = () => { if (!lens) return renderer.render(scene, camera); lens.draw(scene, camera, { time: clock, mood: 1 - uniforms.uPale.value }); };
   const around = surroundings(renderer); scene.environment = around.texture; scene.environmentIntensity = .62;
 
   const uniforms = { uTime: { value: 0 }, uJar: { value: set.jar === false || gift !== 'crane' ? 0 : 1 }, uPale: { value: 0 }, uGone: { value: 0 }, uShoot: { value: 9 }, uMoon: { value: new Vector3(3, 4, 1) } }, starry = gift === 'star', festive = gift === 'tree';
@@ -373,11 +399,12 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     const step = Math.min(.1, last ? (now - last) / 1000 : .016), raw = last ? now - last : 0; last = now; clock += step; if (play) play.time += play.back ? -step * play.rate : step;
     // 느린 기기에서는 화소를 줄인다. 움직임이 먼저다.
     if (set.size) { /* 영상은 시각을 정해 두고 그린다. */ } else if (drawn++ > 4 && raw > 30 && raw < 3000) slow += raw / 40; else slow = Math.max(0, slow - .5);
-    if (set.size) { /* 화소를 줄이지 않는다. */ } else if (slow > 14 && density > .8) { density = Math.max(.8, density * .72); slow = 0; fit(); }
+    if (set.size) { /* 화소를 줄이지 않는다. */ } else if (slow > 14 && lens) { lens.stop(); lens = null; slow = 0; } // 사진 효과를 먼저 끄고, 그래도 느리면 화소를 줄인다.
+    else if (slow > 14 && density > .8) { density = Math.max(.8, density * .72); slow = 0; fit(); }
     // 가장 낮춰도 초당 여덟 장이 안 되면 3D를 그만둔다.
     else if (!play && raw > 125 && slow > 14) return onSlow();
     if (play?.back && play.time <= 0) finish();
-    stage(clock, step); const landed = pose(clock); renderer.render(scene, camera);
+    stage(clock, step); const landed = pose(clock); shoot();
     if (play && !play.back && play.ready && landed === count) { const done = play.onDone; stop(); done(); return; }
     if (!still) frame = requestAnimationFrame(draw);
   }
@@ -385,10 +412,10 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
   const again = () => { fit(); if (still) requestAnimationFrame(draw); };
   function stop() {
     if (over) return; over = true; cancelAnimationFrame(frame); removeEventListener('resize', again); removeEventListener('pointermove', move);
-    scene.traverse(o => { o.geometry?.dispose(); if (o.material) { for (const key of ['map', 'bumpMap']) o.material[key]?.dispose(); o.material.dispose(); } o.customDepthMaterial?.dispose(); }); around.dispose(); renderer.dispose(); renderer.forceContextLoss(); view.remove();
+    scene.traverse(o => { o.geometry?.dispose(); if (o.material) { for (const key of ['map', 'bumpMap']) o.material[key]?.dispose(); o.material.dispose(); } o.customDepthMaterial?.dispose(); }); around.dispose(); lens?.stop(); renderer.dispose(); renderer.forceContextLoss(); view.remove();
   }
   fit(); if (set.far) far *= set.far; addEventListener('resize', again); if (!still) addEventListener('pointermove', move, { passive: true });
-  await renderer.compileAsync(scene, camera); if (!over) draw(performance.now());
+  if (lens) renderer.setRenderTarget(lens.film); await renderer.compileAsync(scene, camera); if (!over) renderer.setRenderTarget(null); if (!over) draw(performance.now());
   return {
     stop,
     /** pulled 이면 손으로 이미 뽑은 것이다. 바로 마개가 튀어 오른다. */
@@ -410,6 +437,6 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     /** 영상용(still, set.size): 정한 만큼만 시간을 보내고 한 장을 그린다. 실제로 걸린 시간과 상관없다. */
     step(seconds) { cancelAnimationFrame(frame); paint(last + seconds * 1000); },
     /** 확인용: 정한 시각의 장면 하나를 그린다. */
-    peek(time) { cancelAnimationFrame(frame); clock = time + 3; if (play) play.time = time; stage(clock); pose(clock); renderer.render(scene, camera); },
+    peek(time) { cancelAnimationFrame(frame); clock = time + 3; if (play) play.time = time; stage(clock); pose(clock); shoot(); },
   };
 }

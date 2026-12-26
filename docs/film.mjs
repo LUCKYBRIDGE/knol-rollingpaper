@@ -2,7 +2,7 @@
 import { ribbonOf } from './art.mjs';
 import { fileName, fontOf, handOf, lookOf, pace, wrapWords } from './core.mjs';
 import { createJar } from './jar.mjs';
-import { INK, RODS, SANS, WIDE, drawNote, drawRod, load, measure, ready } from './keep.mjs';
+import { INK, RODS, SANS, WIDE, drawNote, drawRod, load, measure, ready, texture } from './keep.mjs';
 import { PAPERS, PATTERN, RIBBON, taleOf } from './scene.mjs';
 import { toMp4 } from './mp4.mjs';
 
@@ -34,7 +34,7 @@ export async function toFilm({ board, who, received }, onProgress = () => {}, si
 
   // 바탕과 축은 한 번만 그려 둔다. 글 종이는 화면에 들어올 때 그리고 나가면 버린다.
   const plate = (width, height, draw) => { const one = Object.assign(document.createElement('canvas'), { width: Math.ceil(width * ZOOM), height: Math.ceil(height * ZOOM) }), brush = one.getContext('2d'); brush.scale(ZOOM, ZOOM); draw(brush); return one; };
-  const wall = plate(WIDE, H / ZOOM, brush => { brush.fillStyle = '#eadfce'; brush.fillRect(0, 0, WIDE, H / ZOOM); brush.shadowColor = '#5a3c1c59'; brush.shadowBlur = 34; brush.fillStyle = ground; brush.fillRect(60, -80, WIDE - 120, H / ZOOM + 160); }), pole = plate(WIDE, 110, brush => drawRod(brush, 20, rod));
+  const wall = plate(WIDE, H / ZOOM, brush => { brush.fillStyle = '#eadfce'; brush.fillRect(0, 0, WIDE, H / ZOOM); brush.shadowColor = '#5a3c1c59'; brush.shadowBlur = 34; brush.fillStyle = ground; brush.fillRect(60, -80, WIDE - 120, H / ZOOM + 160); brush.shadowColor = 'transparent'; texture(brush, 60, 0, WIDE - 120, H / ZOOM); }), pole = plate(WIDE, 110, brush => drawRod(brush, 20, rod));
   const drawn = new Map(), EDGE = 40, cardPlate = index => { if (!drawn.has(index)) { const { card, zoom, w, h } = cards[index]; drawn.set(index, plate(w + EDGE * 2, h + EDGE * 2, brush => { brush.translate(EDGE, EDGE); brush.scale(zoom, zoom); drawNote(brush, stickers, 0, 0, card, index); })); } return drawn.get(index); };
   const landed = Array(cards.length).fill(Infinity); let page = false, done = false, clock = 0, offset = 0;
   const drawPage = () => {

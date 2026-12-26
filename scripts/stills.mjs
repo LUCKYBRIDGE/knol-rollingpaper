@@ -25,7 +25,7 @@ const STILLS = {
   sheets: { ...card, notes: [], set: { jar: false, side, far: .66, eye: 4.4, aim: .1, loose: [sheet(P[2], -.75, .1, .28, 1.5, .03), sheet(P[1], .65, -.2, -.2, 1.5, .08), sheet(P[0], .1, .75, .06, 1.5, .14, 1)] } },
   crane: { ...card, notes: [], set: { jar: false, side, far: .62, eye: 2.2, aim: .62, loose: [{ ...crane(P[1], .1, .3, -.5, 1.75), at: [.1, .37, .3] }, crane(P[2], -1.5, -.9, 2.2, 1.1), crane(P[0], 1.65, -1.1, .4, 1.1)] } },
   hero: { width: 2000, height: 1060, notes: notes(14), seed: 12, set: { side: .2, loose: [crane(P[1], 2.05, 1.05, 2.6, .95), crane(P[2], -1.75, .95, .4, .95), crane(P[0], -2.6, -.4, -.5, .85)] } },
-  wall: { width: 1600, height: 1000, notes: [], set: { jar: false, lift: 1 } },
+  wall: { width: 1600, height: 1000, fine: .97, notes: [], set: { jar: false, lift: 1 } },
 };
 const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 await Promise.all(Object.entries(STILLS).filter(([key]) => !only.length || only.includes(key)).map(async ([key, { width, height, set, ...rest }]) => {
@@ -34,7 +34,7 @@ await Promise.all(Object.entries(STILLS).filter(([key]) => !only.length || only.
   const data = await page.evaluate(async ({ set, rest, name, photo }) => {
     const view = document.createElement('canvas'); view.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'; document.body.replaceChildren(view);
     const scene = await (await import('/jar.mjs')).createJar(view, { name, still: true, seed: 1, ...rest, set }); scene.peek(2);
-    const flat = document.createElement('canvas'); flat.width = view.width; flat.height = view.height; flat.getContext('2d').drawImage(view, 0, 0); return flat.toDataURL(photo ? 'image/jpeg' : 'image/webp', .86);
+    const flat = document.createElement('canvas'); flat.width = view.width; flat.height = view.height; flat.getContext('2d').drawImage(view, 0, 0); return flat.toDataURL(photo ? 'image/jpeg' : 'image/webp', rest.fine ?? .86);
   }, { set, rest, name, photo: key.startsWith('card/') });
   await writeFile(new URL(`../docs/art/${key}.${key.startsWith('card/') ? 'jpg' : 'webp'}`, import.meta.url), Buffer.from(data.split(',')[1], 'base64')); await page.close();
 }));

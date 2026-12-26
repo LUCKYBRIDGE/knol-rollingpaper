@@ -1,4 +1,4 @@
-// 링크를 보냈을 때 보이는 그림(docs/share.png, 1200×630)을 그린다. 데모 서버를 켠 뒤: node scripts/share.mjs <playwright 가 있는 폴더>
+// 링크를 보냈을 때 보이는 그림(docs/share.jpg, 1200×630)과 휴대폰 홈 화면 그림(docs/touch-icon.png, 180×180)을 그린다. 데모 서버를 켠 뒤: node scripts/share.mjs <playwright 가 있는 폴더>
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -15,5 +15,7 @@ await page.evaluate(async () => {
   const scene = await createJar(view, { gift: 'flower', name: '고마운 마음을 담아', notes, still: true, seed: 5, set: { side: .2 } }); scene.peek(2);
   const flat = document.createElement('canvas'); flat.width = view.width; flat.height = view.height; flat.style.cssText = view.style.cssText; flat.getContext('2d').drawImage(view, 0, 0); view.replaceWith(flat); await document.fonts.ready;
 });
-await page.waitForTimeout(400); await page.screenshot({ path: fileURLToPath(new URL('../docs/share.png', import.meta.url)) });
+await page.waitForTimeout(400); await page.screenshot({ type: 'jpeg', quality: 88, path: fileURLToPath(new URL('../docs/share.jpg', import.meta.url)) });
+const icon = await browser.newPage({ viewport: { width: 180, height: 180 } }); 
+await icon.setContent(`<body style="margin:0;background:#fdcd48"><img src="${site}/mark.svg" style="display:block;width:192px;margin:-6px">`); await icon.waitForTimeout(300); await icon.screenshot({ path: fileURLToPath(new URL('../docs/touch-icon.png', import.meta.url)) });
 await browser.close();

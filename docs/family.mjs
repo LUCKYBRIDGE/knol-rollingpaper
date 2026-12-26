@@ -56,7 +56,7 @@ export function makeFamily(kit) {
     show(h('div', { className: 'head with-pic' }, h('div', {}, h('span', { className: 'badge' }, board.locked ? '쓰기 멈춤' : board.hidden ? `깜짝 편지 · ${when(board.opensAt)}에 열려요` : '함께 쓰는 중'), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance),
       h('p', { className: 'small' }, `${ending(board)} 링크를 아는 사람은 누구나 ${board.hidden ? '쓸 수 있고, 열린 뒤에는 모두 읽을' : '읽고 쓸'} 수 있어요.`)), artOf(style.gift, count ? 'sealed' : 'open', ribbonOf(token), 'jarpic')),
     h('div', { className: 'actions together' }, !board.locked && count < most && button('글 쓰기', () => write(), 'primary big'), button('카톡으로 공유하기', () => share(board, token, notes), 'big'),
-      notes?.length > 0 && button(seen(token) ? tale.again : '연출로 보기', () => { remember(token); scene(true); }), act('새로 고침', () => visit(token)), here && h('a', { className: 'btn', href: `#/m/${here.id}.${here.key}` }, '관리하기')),
+      notes?.length > 0 && button(seen(token) ? tale.again : '연출로 보기', () => { remember(token); scene(true); }), act('새로 고침', () => visit(token), 'plain'), here && h('a', { className: 'btn', href: `#/m/${here.id}.${here.key}` }, '관리하기')),
     count >= most && h('p', { className: 'tip' }, `글 ${most}개가 모두 찼어요.`),
     board.hidden ? h('section', { className: 'blank' }, h('h2', {}, count ? `글 ${count}개가 모였어요` : '첫 글을 남겨 주세요'), h('p', {}, `${when(board.opensAt)}까지는 가족에게 보이지 않아요(만든 사람만 관리 화면에서 볼 수 있어요). 그날 이 링크로 들어오면 ${tale.wait.replace('공개되는 날 ', '')}`))
       : notes.length ? letters('', notes, unroll, board, change) : h('section', { className: 'blank' }, art('empty'), h('h2', {}, '첫 글을 남겨 주세요'), h('p', {}, '쓴 글은 이 링크로 들어온 모두가 바로 볼 수 있어요.')),
@@ -105,7 +105,7 @@ export function makeFamily(kit) {
         at.key && h('section', { className: 'panel warn' }, h('h2', {}, '나만 볼 관리 링크'), h('p', { className: 'small' }, '이 화면으로 다시 들어오는 열쇠예요. 잃어버리면 되찾을 수 없으니 나에게 보내 두세요. 가족에게는 보내지 마세요.'), h('div', { className: 'share' }, secret, button('복사', () => copy(secret, '관리 링크를 복사했어요. 나만 보는 곳에 붙여 넣어 두세요.')))),
         at.key ? h('section', { className: 'panel' }, h('h2', {}, ending(one)), h('p', { className: 'small' }, '놀퀴즈 아이디가 있으면 글과 가족 링크를 그대로 둔 채 내 계정에 보관할 수 있어요. 일반 계정은 2개, 선생님은 우리 반 롤링페이퍼와 합해 40개까지예요.'), h('div', { className: 'actions start' }, act('내 계정에 보관하기', () => claim(at))))
           : keepPanel(one, keepIt => send('keep', { keep: keepIt }))),
-      h('div', { className: 'bar' }, h('h2', {}, `모인 글 ${notes.length} / ${most}`), h('div', { className: 'actions' }, act('새로 고침', () => manage(at)))),
+      h('div', { className: 'bar' }, h('h2', {}, `모인 글 ${notes.length} / ${most}`), h('div', { className: 'actions' }, act('새로 고침', () => manage(at), 'plain'))),
       one.hidden && notes.length > 0 && h('p', { className: 'tip' }, '아직 가족에게는 보이지 않는 글이에요. 이 화면에서만 미리 볼 수 있어요.'),
       notes.length ? h('div', { className: 'notes' }, notes.map(note => h('article', { className: 'review' }, paper(note), h('footer', {}, h('p', { className: 'meta' }, `${note.by} 씀`), button('글 지우기', () => ask('이 글을 지울까요?', `${note.by} 님이 쓴 글이에요. 되돌릴 수 없어요.`, '지우기', async () => { await send('remove', { note: note.id }); say('지웠어요.'); }), 'quiet'))))) : h('div', { className: 'blank' }, art('empty'), h('p', {}, '아직 글이 없어요. 가족에게 링크를 보내 주세요.')),
       h('p', { className: 'end' }, button('가족 링크 바꾸기', () => ask('가족 링크를 바꿀까요?', '지금 링크는 바로 닫혀요. 모인 글은 그대로 남고, 새 링크를 다시 보내야 해요.', '바꾸기', async () => { await send('relink'); say('새 링크로 바꿨어요. 가족에게 다시 보내 주세요.'); })), ' ',

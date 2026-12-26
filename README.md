@@ -36,6 +36,9 @@
 | `docs/art.mjs`, `docs/art/` | 코드로 그린 정지 그림과 스티커. `scripts/stills.mjs`, `scripts/stickers.mjs`로 다시 그린다 |
 | `docs/jar.mjs`, `docs/crane.mjs` | 받은 글을 여는 3D 유리병 장면. 그 화면에서만 불러온다 |
 | `docs/bouquet.mjs` | 종이꽃 꽃다발의 포장지, 줄기, 잎, 안개꽃. 꽃송이는 `crane.mjs`가 그린다 |
+| `docs/lens.mjs` | 네 연출에 함께 입히는 깊이 그늘, 빛 번짐, 입자. 느린 기기에서는 먼저 뺀다 |
+| `design/parts.md` | 화면 부품, 토큰, 상태 목록 |
+| `scripts/textures.mjs` | 종이 결과 나무 축 그림(`docs/art/paper.webp`, `rod.webp`, `knob.webp`) |
 | `docs/night.mjs` | 종이별 밤하늘의 하늘, 달, 언덕, 별자리와 빛. 종이별은 `crane.mjs`가 그린다 |
 | `docs/tree.mjs` | 크리스마스 트리, 전구, 선물 상자와 눈 내리는 창. 걸린 장식은 `crane.mjs`가 그린다 |
 | `docs/fold.mjs`, `docs/sound.mjs` | 저장한 글이 종이학, 종이꽃, 종이별, 종이 장식으로 접히는 움직임, 코드로 만든 소리(처음에는 꺼짐) |

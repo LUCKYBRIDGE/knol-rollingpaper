@@ -20,9 +20,9 @@ let quiet = 0;
 const say = text => { clearTimeout(quiet); notice.textContent = text; if (text) quiet = setTimeout(() => { notice.textContent = ''; }, 7000); };
 async function busy(target, work) {
   if (target.disabled) return;
-  target.disabled = true;
+  target.disabled = true; const wait = setTimeout(() => target.setAttribute('aria-busy', 'true'), 250); // 금방 끝나는 일에는 기다림을 보이지 않는다.
   try { await work(); } catch (error) { say(messageOf(error)); if (needsLogin(error)) await start(); }
-  finally { target.disabled = false; }
+  finally { clearTimeout(wait); target.removeAttribute('aria-busy'); target.disabled = false; }
 }
 const act = (text, work, kind) => button(text, event => busy(event.currentTarget, work), kind);
 const login = onDone => openLogin({ story: storyOrigin(), from: 'rolling', onClose: changed => { if (changed) onDone(); } });
@@ -35,7 +35,7 @@ function dialog(title, ...content) {
 }
 function ask(title, text, yes, work, extra = null) {
   const error = h('p', { className: 'error', role: 'alert' });
-  const box = dialog(title, h('p', {}, text), extra, error, h('div', { className: 'actions' }, button('취소', () => box.close()),
+  const box = dialog(title, h('p', {}, text), extra, error, h('div', { className: 'actions' }, button('취소', () => box.close(), 'plain'),
     button(yes, async event => {
       const target = event.currentTarget; target.disabled = true;
       try { await work(); box.close(); } catch (problem) { error.textContent = messageOf(problem); target.disabled = false; }
@@ -145,9 +145,11 @@ function drawHome({ boards, teaches, className, students }, papers = null) {
     if (board.open) return h('span', { className: 'todo' }, '펼쳐 보기');
     return board.returned ? h('span', { className: 'todo' }, `다시 쓸 글 ${board.returned}개`) : h('span', { className: 'small' }, `내가 쓴 글 ${board.written}개`);
   };
+  // 할 일이 있는 것부터: 쓰는 중인 것과 공개된 것을 나누고, 다시 쓸 글과 확인할 글이 있는 종이를 앞에 둔다.
+  const todo = board => (teaches ? board.waiting : board.returned) ? 0 : 1, writing = boards.filter(board => !board.open).sort((a, b) => todo(a) - todo(b)), done = boards.filter(board => board.open), groups = writing.length && done.length ? [[teaches ? '함께 쓰는 중' : '글을 써 주세요', writing], [teaches ? '공개한 롤링페이퍼' : '열어 볼 수 있어요', done]] : [['', boards]];
   show(teaches && family.leaving(boards, papers?.papers ?? []), h('div', { className: 'head' }, h('div', {}, h('p', { className: 'small' }, className), h('h1', {}, '우리 반 롤링페이퍼')), teaches && boards.length > 0 && button('새 롤링페이퍼', () => settings(null), 'primary')),
-    boards.length ? h('ul', { className: 'boards' }, boards.map(board => h('li', {}, h('a', { href: `#/b/${board.id}` },
-      artOf(lookOf(board).gift, board.open ? 'sealed' : 'open', ribbonOf(board.id)), h('span', { className: 'info' }, h('span', { className: 'badges' }, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), board.kind && board.kind !== 'each' && h('span', { className: 'badge kind' }, KINDS[board.kind][0])), h('strong', {}, board.title), detail(board))))))
+    boards.length ? groups.map(([name, list]) => h('section', { className: 'group' }, name && h('h2', {}, name, h('span', {}, `${list.length}개`)), h('ul', { className: 'boards' }, list.map(board => h('li', {}, h('a', { href: `#/b/${board.id}` },
+      artOf(lookOf(board).gift, board.open ? 'sealed' : 'open', ribbonOf(board.id)), h('span', { className: 'info' }, h('span', { className: 'badges' }, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), board.kind && board.kind !== 'each' && h('span', { className: 'badge kind' }, KINDS[board.kind][0])), h('strong', {}, board.title), detail(board))))))))
       : h('section', { className: 'blank' }, art('empty'), h('h2', {}, '아직 롤링페이퍼가 없어요'), h('p', {}, teaches ? '하나를 만들면 우리 반 학생 모두의 종이가 한 번에 생겨요.' : '선생님이 만들면 여기에 나타나요.'), teaches && button('새 롤링페이퍼', () => settings(null), 'primary big')), papers && family.shelf(papers, true));
 }
 /** kin 이 있으면 가족 롤링페이퍼의 설정이다: 창 이름과, 저장하는 일(알림 글을 돌려준다). */
@@ -186,7 +188,7 @@ function settings(board, kin = null) {
   h('label', { htmlFor: 'f-open' }, kin ? '깜짝 편지로 열 날과 시각 (선택)' : '공개할 날과 시각 (선택)'), opens, h('p', { className: 'small' }, kin ? '정하면 그때까지 가족에게 글이 보이지 않고, 그날 연출과 함께 열려요. 비워 두면 쓰는 대로 모두가 봐요.' : '그때까지 학생은 받은 글을 볼 수 없어요. 비워 두면 선생님이 직접 열어요.'),
   able && gifts.row, able && hands, able && h('div', { className: 'switches' }, kin ? dates.row : [auto.row, named.row, dates.row, guest.row]),
   able && h('details', { className: 'how more' }, h('summary', {}, '더 꾸미기: 족자, 차례, 길이, 스티커'), looks, order.row, length.row, h('div', { className: 'switches' }, decorate.row)),
-  error, h('div', { className: 'actions' }, button('취소', () => box.close()), save));
+  error, h('div', { className: 'actions' }, button('취소', () => box.close(), 'plain'), save));
   const box = dialog(kin ? kin.name : board ? '롤링페이퍼 설정' : '새 롤링페이퍼', form); title.focus();
 }
 
@@ -252,10 +254,10 @@ function teacherBoard(data) {
     scene();
   };
   show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badges' }, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), board.kind && board.kind !== 'each' && h('span', { className: 'badge kind' }, board.kind === 'some' ? `${people.map(label).join(', ')}에게` : KINDS.class[0])), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance)),
-    h('div', { className: 'actions' }, act('새로 고침', () => route()), button('설정', () => settings(board)), button('모두 인쇄', () => printPapers(data, people)),
+    h('div', { className: 'actions' }, act('새로 고침', () => route(), 'plain'), button('설정', () => settings(board)), button('모두 인쇄', () => printPapers(data, people)),
       data.stickers && !board.open && act(board.locked ? '쓰기 다시 열기' : '쓰기 멈추기', async () => { await change(id, '/lock', { locked: !board.locked }); say(board.locked ? '다시 쓸 수 있어요.' : '학생은 이제 읽기만 할 수 있어요.'); }),
       board.open ? act('공개 멈추기', () => change(id, '/update', { title: board.title, guidance: board.guidance, opensAt: null }))
-        : button('지금 공개', () => { const pick = board.options && giftPicker(board.options.gift); ask('지금 공개할까요?', waiting.length ? `아직 확인하지 않은 글 ${waiting.length}개는 보이지 않아요. 공개하면 학생은 더 쓸 수 없어요.` : '학생이 자기가 받은 글을 볼 수 있어요. 공개하면 더 쓸 수 없어요.', '공개', () => change(id, '/open', pick ? { options: { gift: pick.value } } : {}), pick?.row); }, 'primary'))),
+        : button('지금 공개', () => { const pick = board.options && giftPicker(board.options.gift); ask('지금 공개할까요?', waiting.length ? `아직 확인하지 않은 글 ${waiting.length}개는 보이지 않아요. 공개하면 학생은 더 쓸 수 없어요.` : '학생이 자기가 받은 글을 볼 수 있어요. 공개하면 더 쓸 수 없어요.', '공개', () => change(id, '/open', pick ? { options: { gift: pick.value } } : {}), pick?.row); }, waiting.length ? '' : 'primary'))), // 읽을 글이 남아 있으면 읽기가 먼저다.
     students.length ? null : h('p', { className: 'tip' }, '학급에 학생이 없어요. 놀스토리의 학생 화면에서 학생을 먼저 만들어 주세요. ', h('a', { href: `${storyOrigin()}/teacher?tab=students` }, '학생 만들러 가기')),
     h('div', { className: 'bar tabs' }, h('div', { role: 'group', 'aria-label': '보기' }, tab('now', '한눈에'), tab('check', `확인할 글 ${waiting.length}`), tab('people', shared ? '우리 반 종이' : `학생별 ${people.length}`)), writers), ...body,
     h('p', { className: 'end' }, button('롤링페이퍼 지우기', () => ask('이 롤링페이퍼를 지울까요?', `글 ${notes.length}개가 함께 지워지고 되돌릴 수 없어요. 간직하려면 먼저 인쇄해 주세요.`, '지우기', async () => { await call(`/boards/${id}/delete`, {}); location.hash = '#/'; say('지웠어요.'); }), 'quiet')));
@@ -364,7 +366,7 @@ function write(id, to, note, teaches) {
     h('div', { className: 'tools' }, h('fieldset', { className: 'papers' }, h('legend', {}, '종이 고르기'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; dress(); } })))),
       decorates && h('div', { className: 'tray', role: 'group', 'aria-label': '스티커 붙이기' }, h('p', {}, `스티커 붙이기 (${STICKER_MAX}개까지)`), STICKERS.map((name, kind) => h('button', { type: 'button', title: name, 'aria-label': `${name} 붙이기`, onclick: () => { if (picked.length < STICKER_MAX) { picked.push(kind); dress(); } else error.textContent = `스티커는 ${STICKER_MAX}개까지 붙일 수 있어요. 종이에 붙인 것을 누르면 떼어져요.`; } }, sticker(kind)))),
       ideas)),
-  error, h('div', { className: 'actions' }, note && button('지우기', event => { const target = event.currentTarget; if (confirm('이 글을 지울까요?')) void send(target, '/erase', { to: to.id }, '지웠어요.'); }, 'quiet'), button('닫기', () => leave()), save));
+  error, h('div', { className: 'actions' }, note && button('지우기', event => { const target = event.currentTarget; if (confirm('이 글을 지울까요?')) void send(target, '/erase', { to: to.id }, '지웠어요.'); }, 'quiet'), button('닫기', () => leave(), 'plain'), save));
   const changed = () => area.value.trim() !== saved.trim() || color !== first || picked.join() !== begun;
   const leave = () => { if (!changed() || confirm('저장하지 않은 글이 있어요. 닫을까요?')) box.close(); };
   const box = dialog(kin ? (note ? '내 글 고치기' : '글 쓰기') : `${label(to)}에게`, form);

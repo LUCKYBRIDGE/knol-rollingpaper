@@ -1,6 +1,6 @@
 // 크리스마스 트리. 전나무 가지·전구·화분·선물 상자와 눈 내리는 창을 모두 코드로 만든다(사진과 모델 파일이 없다).
 // 걸린 장식은 글마다 하나씩이고 crane.mjs 의 종이별·종이꽃·주름 종이공이다. 처음에는 반짝이는 진짜 장식처럼 보인다.
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3 } from './vendor/three.mjs';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector2, Vector3 } from './vendor/three.mjs';
 import { NOISE, sparks } from './night.mjs';
 
 const TAU = Math.PI * 2, Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -12,17 +12,27 @@ export const EVE = `${NOISE}
 uniform float uTime, uJar, uPale, uGone;
 float inside(vec2 p, vec2 c, vec2 r, float s){ vec2 d = abs(p - c) - r; return smoothstep(s, -s, max(d.x, d.y)); }
 vec3 wall(vec2 p){
-  vec2 g = (p - vec2(0., 1.9)) * vec2(.27, .30); float glow = exp(-dot(g, g)), beat = .96 + .04 * sin(uTime * .9);
-  vec3 tone = mix(vec3(.050, .026, .026), vec3(.33, .165, .085), glow * beat); tone *= .92 + .16 * fbm(p * 1.4); tone *= 1. - .10 * smoothstep(.47, .5, abs(fract(p.x * .9) - .5));
+  vec2 g = (p - vec2(0., 1.9)) * vec2(.25, .27); float glow = exp(-dot(g, g)), beat = .97 + .03 * sin(uTime * .9);
+  // 나무 판벽: 판마다 결과 색이 다르고, 이음매에 골이 진다.
+  float row = p.x * .72 + .31, plank = floor(row), edge = abs(fract(row) - .5), grain = fbm(vec2(p.x * 7. + plank * 5., p.y * .5 + plank)), line = noise(vec2(p.x * 60., p.y * 1.6 + plank * 7.));
+  vec3 tone = mix(vec3(.040, .022, .018), vec3(.30, .155, .080), glow * beat); tone *= .72 + .36 * grain + .12 * line; tone *= .88 + .24 * hash(vec2(plank, 2.)); tone *= 1. - .75 * smoothstep(.486, .496, edge); tone *= 1. + .22 * smoothstep(.460, .474, edge) * smoothstep(.486, .478, edge);
   vec2 c = vec2(0., 3.35), r = vec2(2.65, 2.85); vec2 q = p - c;
-  vec3 frame = mix(vec3(.10, .055, .035), vec3(.46, .27, .15), glow); tone *= 1. - .35 * inside(p, c - vec2(-.12, .16), r + .22, .22); tone = mix(tone, frame, inside(p, c, r + .17, .03));
-  vec3 out3 = mix(vec3(.085, .125, .27), vec3(.018, .032, .10), smoothstep(.6, 5.8, p.y));
-  float far = 1.75 + .28 * sin(p.x * .9 + 1.) + .12 * sin(p.x * 2.1), near = 1.15 + .22 * sin(p.x * 1.3 + 4.); out3 = mix(out3, vec3(.13, .18, .34), smoothstep(.05, -.05, p.y - far)); out3 = mix(out3, vec3(.23, .30, .48), smoothstep(.05, -.05, p.y - near));
-  for (int k = 0; k < 4; k++) { float f = float(k), many = 1.5 + f * .9; vec2 s = vec2(p.x + .22 * sin(uTime * .35 + f * 2. + p.y * .7), p.y + uTime * (.30 - f * .035)) * many + f * 9.7, cell = floor(s); float pick = hash(cell); vec2 at = vec2(hash(cell + 3.1), hash(cell + 7.7)) * .6 + .2; out3 += vec3(.62, .68, .82) * step(.35, pick) * smoothstep(.075 - f * .008, .0, length(fract(s) - at)) * (.75 - f * .12); }
-  out3 = pow(out3, vec3(1.4)) * 1.15; out3 += vec3(.30, .15, .06) * .22 * glow; // 유리에 비친 전구 빛
-  float glass = inside(p, c, r, .02), bar = max(smoothstep(.055, .035, abs(q.x)), max(smoothstep(.05, .03, abs(q.y - .95)), smoothstep(.05, .03, abs(q.y + .95)))); vec2 pane = vec2(abs(q.x) - 1.33, mod(q.y + .95, 1.9) - .95);
-  out3 = mix(out3, vec3(.40, .46, .62), .75 * smoothstep(.13, .0, (mod(q.y + 2.85, 1.9)) - .10 - .06 * sin(q.x * 2.4 + floor((q.y + 2.85) / 1.9) * 2.)));
-  tone = mix(tone, mix(out3, frame * .85, bar), glass);
+  tone *= 1. - .55 * inside(p, c - vec2(-.10, .20), r + .24, .34);
+  // 눈 내리는 밤: 초점이 먼 숲과 마을. 불빛은 둥글게 번진다.
+  vec3 out3 = mix(vec3(.10, .145, .235), vec3(.022, .036, .085), smoothstep(.9, 5.6, p.y + .35 * fbm(p * .7)));
+  float far = 2.05 + .26 * sin(p.x * .9 + 1.) + .30 * noise(vec2(p.x * 2.6, 1.)), wood = 1.50 + .55 * pow(noise(vec2(p.x * 5.2, 4.)), 1.6) + .22 * noise(vec2(p.x * 13., 8.)), near = 1.18 + .20 * sin(p.x * 1.1 + 4.);
+  out3 = mix(out3, vec3(.085, .125, .205), smoothstep(.22, -.12, p.y - far)); out3 = mix(out3, vec3(.030, .050, .085), smoothstep(.13, -.07, p.y - wood)); out3 = mix(out3, mix(vec3(.15, .20, .30), vec3(.26, .33, .44), fbm(p * vec2(1.4, 5.))), smoothstep(.10, -.10, p.y - near));
+  for (int i = 0; i < 9; i++) { float f = float(i), k = hash(vec2(f, 9.)); vec2 at = vec2(-2.4 + 4.8 * hash(vec2(f, 1.)), 1.32 + .46 * hash(vec2(f, 5.))); float d = length(p - at), size = .055 + .065 * k; out3 += mix(vec3(1., .56, .20), vec3(1., .74, .44), k) * (.26 + .30 * k) * (.90 + .10 * sin(uTime * (.5 + k) + f * 4.)) * (smoothstep(size, size * .72, d) * (.62 + .38 * smoothstep(size * .4, size, d)) + .20 * exp(-d * 6.)); }
+  for (int k = 0; k < 5; k++) { // 눈송이. 가까운 것은 크고 흐리며 빠르고, 먼 것은 작고 또렷하다.
+    float f = float(k), many = 1.15 + f * .95, blur = 1.2 - f * .22; vec2 s = vec2(p.x + .20 * sin(uTime * .32 + f * 2. + p.y * .8) + uTime * .035 * (5. - f), p.y + uTime * (.40 - f * .055)) * many + f * 9.7, cell = floor(s); float pick = hash(cell); vec2 at = vec2(hash(cell + 3.1), hash(cell + 7.7)) * .7 + .15; float size = (.040 + .045 * pick) * (1. - f * .07); out3 += vec3(.66, .72, .84) * step(.42, pick) * smoothstep(size * (1. + blur), size * .35 * (1.6 - blur), length(fract(s) - at)) * (.26 + f * .085); }
+  out3 += vec3(.30, .15, .06) * .10 * glow; // 유리에 비친 전구 빛
+  // 창틀: 해묵은 나무. 윗면과 왼쪽 모서리는 밝고 아랫면은 어둡다. 창턱과 살에는 눈이 소복하다.
+  vec3 frame = mix(vec3(.085, .048, .030), vec3(.40, .235, .130), glow) * (.70 + .5 * fbm(p * vec2(2., 9.))); vec2 pane = vec2(abs(abs(q.x) - 1.33), abs(mod(q.y + .95, 1.9) - .95));
+  float glass = inside(p, c, r, .012), bar = max(smoothstep(.062, .054, abs(q.x)), max(smoothstep(.056, .048, abs(q.y - .95)), smoothstep(.056, .048, abs(q.y + .95)))), lip = max(smoothstep(.10, .06, abs(q.x)), max(smoothstep(.10, .055, abs(q.y - .95 + .03)), smoothstep(.10, .055, abs(q.y + .95 + .03))));
+  float heap = .055 + .05 * sin(q.x * 1.9 + floor((q.y + 2.85) / 1.9) * 2.) + .05 * noise(vec2(q.x * 5., floor((q.y + 2.85) / 1.9))) + .10 * smoothstep(.85, 1.3, abs(abs(q.x) - 1.33) + .0) , lie = mod(q.y + 2.85, 1.9) - .05; float snow = smoothstep(.030, -.015, lie - heap);
+  out3 = mix(out3, mix(vec3(.24, .31, .45), vec3(.52, .57, .68), smoothstep(-.02, heap, lie) * (.7 + .3 * noise(p * 22.))), snow * .92); out3 *= 1. - .5 * lip * (1. - bar);
+  float cut = .5 + .5 * smoothstep(.05, -.05, abs(q.x) < .07 ? q.x : q.y + (q.y > 0. ? -.95 : .95)); vec3 wood3 = frame * mix(.62, 1.15, cut);
+  float rim = max(abs(q.x) - r.x, abs(q.y) - r.y); vec3 trim = frame * (1.12 - .55 * smoothstep(.02, .0, abs(rim - .10)) - .35 * smoothstep(.03, .0, rim)); tone = mix(tone, trim, inside(p, c, r + .19, .012)); tone = mix(tone, mix(out3, wood3, bar), glass);
   tone = mix(tone, tone * .4 + vec3(.46, .24, .20), smoothstep(0., .3, uPale));
   vec3 morning = mix(vec3(.93, .72, .55), vec3(.80, .78, .82), smoothstep(4., 10., p.y)), page = vec3(.925, .87, .78) + .02 * fbm(p * 1.3);
   return mix(mix(tone, morning, smoothstep(.18, .62, uPale)), page, smoothstep(.45, 1., uPale));
@@ -50,6 +60,14 @@ export function hang(count, random) {
   return { places };
 }
 
+/** 선물 포장지: 종이 결 위에 가는 눈꽃 무늬를 찍고, 모서리에 접힌 그늘을 둔다. */
+function wrapPaper(tone, random) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = tone; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1400; i += 1) { g.fillStyle = random() < .5 ? `rgba(255,255,255,${random() * .07})` : `rgba(0,0,0,${random() * .07})`; g.fillRect(random() * 256, random() * 256, 1 + random() * 9, .8); }
+  g.strokeStyle = 'rgba(255,244,222,.42)'; g.lineWidth = 1.5; for (let y = 0; y < 5; y += 1) for (let x = 0; x < 5; x += 1) { const cx = x * 56 + (y % 2 ? 44 : 16), cy = y * 56 + 16; for (let k = 0; k < 3; k += 1) { const a = k * Math.PI / 3; g.beginPath(); g.moveTo(cx - Math.cos(a) * 9, cy - Math.sin(a) * 9); g.lineTo(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9); g.stroke(); } }
+  for (const [x0, y0, x1, y1] of [[0, 0, 14, 0], [256, 0, 242, 0], [0, 0, 0, 14], [0, 256, 0, 242]]) { const s = g.createLinearGradient(x0, y0, x1, y1); s.addColorStop(0, 'rgba(40,14,8,.34)'); s.addColorStop(1, 'rgba(40,14,8,0)'); g.fillStyle = s; g.fillRect(0, 0, 256, 256); }
+  const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 4; return map;
+}
 const TAIL = 14, BULBS = 84;
 export function makeTree({ random, places }) {
   const group = new Group(), count = places.length, matrix = new Matrix4(), at = new Vector3(), way = new Vector3(), turn = new Quaternion(), roll = new Quaternion(), scale = new Vector3(), spots = [];
@@ -69,7 +87,7 @@ export function makeTree({ random, places }) {
   for (const s of [1, -1]) { const loop = add(new TorusGeometry(.085, .026, 8, 24), satin, s * .085, .28, .41); loop.scale.set(1.15, .72, 1); loop.rotation.z = s * .35; const tail = add(new BoxGeometry(.05, .17, .012), satin, s * .055, .17, .415); tail.rotation.z = s * .35; } add(new BoxGeometry(.06, .06, .05), satin, 0, .27, .42);
   // 선물 상자.
   for (const [x, z, w, h, d, spin, paper, ribbon] of [[-.88, .42, .62, .40, .50, .38, '#b9404a', '#f4e2b8'], [.86, .55, .50, .32, .50, -.45, '#ead9b6', '#a92a34'], [-.50, .98, .34, .24, .34, -.2, '#4e7f68', '#f4e2b8']]) {
-    const box = add(new BoxGeometry(w, h, d), new MeshStandardMaterial({ color: paper, roughness: .72 }), x, h / 2, z), tape = new MeshStandardMaterial({ color: ribbon, roughness: .45 }); box.rotation.y = spin;
+    const box = add(new BoxGeometry(w, h, d), new MeshStandardMaterial({ map: wrapPaper(paper, random), roughness: .58, envMapIntensity: .7 }), x, h / 2, z), tape = new MeshStandardMaterial({ color: ribbon, roughness: .45 }); box.rotation.y = spin;
     for (const [bw, bd] of [[w * .15, d + .012], [w + .012, d * .15]]) { const strap = new Mesh(new BoxGeometry(bw, h + .012, bd), tape); strap.receiveShadow = true; box.add(strap); }
     for (const s of [1, -1]) { const loop = new Mesh(new TorusGeometry(.066, .02, 8, 20), tape); loop.position.set(s * .062, h / 2 + .045, 0); loop.scale.set(1.2, .7, 1); loop.rotation.z = s * .45; loop.castShadow = true; box.add(loop); }
   }

@@ -225,7 +225,7 @@ function patch(material, paint) {
       .replace('#include <color_fragment>', `
         vec2 on = vSheet; vec3 tone = vPaint.rgb;
         float fibre = grain(on * vec2(210., 34.)) * .5 + grain(on * vec2(40., 260.)) * .5, cloud = grain(on * 9.);
-        tone *= .95 + .07 * fibre + .03 * cloud;
+        tone = mix(pow(tone, vec3(1.45)), tone, smoothstep(.25, .9, vOpen)); tone *= .93 + .09 * fibre + .04 * cloud;
         // 줄 종이와 모눈종이는 접혀 있을 때도 무늬가 보인다.
         if (vPaint.a > .5 && vPaint.a < 1.5) tone = mix(tone, vec3(.77, .62, .2), .55 * line(on.y * 11., .035));
         if (vPaint.a > 1.5) tone = mix(tone, vec3(.86, .53, .31), .5 * max(line(on.x * 14., .04), line(on.y * 14., .04)));
@@ -239,20 +239,27 @@ function patch(material, paint) {
         else if (vStar > .5) { // 띠의 접힌 선(가로 일곱 줄)과 감았던 선(비스듬한 다섯 줄).
           float row = on.y * 8., v = abs(fract(row * .5) * 2. - 1.); v = (1. - v) * BAND; float line1 = abs(fract(row + .5) - .5) / 8. + step(.47, b) * 9., i = floor(on.x / HOP + .5), slant = on.x - i * HOP - (mod(abs(i), 2.) > .5 ? -1. : 1.) * (v - BAND * .5) * ${SLANT.toFixed(5)}; d = min(line1, abs(slant) + step(2.5, abs(i)) * 9.); mark = .6 * smoothstep(.005, 0., line1) + .3 * smoothstep(.005, 0., abs(slant) + step(2.5, abs(i)) * 9.); }
         float bent = smoothstep(.012, .0, d); tone *= 1. - .07 * bent * (1. - .4 * vOpen);
-        tone *= 1. - .1 * smoothstep(.485, .5, max(a, b)) * (1. - vOpen);
+        tone = mix(tone, vec3(1., .985, .95) * .92, .55 * smoothstep(.488, .494, max(a, b)) * (1. - vOpen)); // 자른 단면은 속살이 희다.
         if (!gl_FrontFacing) tone = mix(tone, vec3(1., .985, .95), (vBloom > .5 ? .22 : vStar > .5 ? .18 : .5) * (1. - vOpen));
         // 걸려 있는 장식은 빛나는 유리와 금속처럼 보인다. 광택이 걷히면 종이다.
-        tone = mix(tone, tone * tone * tone * 1.05, vGloss * .85);
+        { vec3 deep = tone * tone * tone; deep = mix(vec3(dot(deep, vec3(.3, .6, .1))), deep, .80) * .78; tone = mix(tone, deep, vGloss * .9); }
         diffuseColor.rgb = tone;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .17, vGloss);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = .62 * vGloss;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = .5 * vGloss;')
       // 부푼 별의 면: 꼭짓점과 오목한 곳을 잇는 산과 골을 점마다 구해 또렷하게 꺾는다.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         if (vStar > .5 && vBall < .5 && vOpen < .13) { float puff = 1. - smoothstep(0., .13, vOpen), turn = mod(atan(vAt5.x, -vAt5.y) + .6283185, 1.2566371) - .6283185, side = sign(turn), base = atan(vAt5.x, -vAt5.y) - turn, da = base + side * .6283185;
           vec3 top = vec3(0., 0., .5), tip = vec3(sin(base), -cos(base), 0.) * 1.16 - top, dent = vec3(sin(da), -cos(da), 0.) * .60 - top, face = normalize(cross(tip, dent) * side); if (face.z < 0.) face = -face; face = normalize(face + vec3(vAt5 * .35, 0.));
           float back = dot(vEz, normalize(vViewPosition)) < 0. ? -1. : 1.; normal = normalize(mix(normal, normalize(vEx * face.x + vEy * face.y + vEz * face.z * back), puff)); }`)
-      // 얇은 종이는 뒤에서 온 빛이 조금 비친다.
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * mix(.14, .3, vOpen); if (vStar > .5) totalEmissiveRadiance += (diffuseColor.rgb * .75 + vec3(.25, .2, .1)) * (vStar - 1.);`)
+      // 손으로 만진 종이의 잔 요철과 섬유. 다 펴지면 판판하다.
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec2 at = vSheet, e = vec2(.012, 0.); float k = (1. - vGloss) * (1. - vOpen * .9); vec2 dent = vec2(grain(at * 13. + e.xy * 13.) - grain(at * 13. - e.xy * 13.), grain(at * 13. + e.yx * 13.) - grain(at * 13. - e.yx * 13.)) * .26, rough = vec2(grain(at * 150.) - .5, grain(at * 150. + 31.) - .5) * .12; vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); normal = normalize(normal + (normalize(dx) * (dent.x + rough.x) + normalize(dy) * (dent.y + rough.y)) * k); }`)
+      // 얇은 종이는 뒤에서 온 햇빛이 비쳐 제 색으로 밝아진다.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        { float back = max(0., -dot(normal, directionalLights[0].direction)); reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * diffuseColor.rgb * back * .13 * (1. - vGloss); }
+        #endif`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * mix(.05, .3, vOpen); if (vStar > .5) totalEmissiveRadiance += (diffuseColor.rgb * .75 + vec3(.25, .2, .1)) * (vStar - 1.);`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n // 다 펴지면 화면의 글 종이와 같은 색이 된다.\n vec3 page = mix(sRGBTransferOETF(vec4(pow(vPaint.rgb, vec3(1. / 1.12)), 1.)).rgb, vec3(1.), .5); page *= 1. - .09 * mark; bool lily = vBloom > .5 || vStar > .5; gl_FragColor.rgb = mix(gl_FragColor.rgb, page * (.975 + .03 * grain(vSheet * 60.)), .85 * smoothstep(lily ? .86 : .7, 1., vOpen));\n gl_FragColor = vec4(gl_FragColor.rgb * vShow, vShow);`);
   };
   material.customProgramCacheKey = () => `crane-${paint}`;

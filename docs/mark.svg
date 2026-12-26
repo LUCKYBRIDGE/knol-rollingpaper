@@ -1,6 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="#182632" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-<rect x="4" y="4" width="92" height="92" rx="26" fill="#ffda56"/>
-<path d="M29 25H75V74H29Z" fill="#fff"/>
-<rect x="21" y="18" width="62" height="13" rx="6.5" fill="#fff"/><rect x="21" y="69" width="62" height="13" rx="6.5" fill="#fff"/>
-<path d="M52 61C39 53 39 42 46 41C50 40 52 44 52 46C52 44 54 40 58 41C65 42 65 53 52 61Z" fill="#ff8a8a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2=".6" y2="1"><stop stop-color="#ffe794"/><stop offset=".55" stop-color="#fdcd48"/><stop offset="1" stop-color="#eeb024"/></linearGradient>
+<linearGradient id="p" x1="0" y1="0" x2="1" y2=".5"><stop stop-color="#fffefa"/><stop offset="1" stop-color="#f4e8d2"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9a267"/><stop offset=".35" stop-color="#b47640"/><stop offset="1" stop-color="#6b3d1a"/></linearGradient>
+<linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a56a3a"/><stop offset="1" stop-color="#482610"/></linearGradient>
+<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5a3410" stop-opacity=".42"/><stop offset="1" stop-color="#5a3410" stop-opacity="0"/></linearGradient>
+<filter id="b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<rect x="3" y="3" width="94" height="94" rx="27" fill="url(#g)"/>
+<path d="M30 27H78V80H30Z" fill="#7a4a10" opacity=".38" filter="url(#b)"/>
+<path d="M27 25H73V75H27Z" fill="url(#p)"/>
+<path d="M27 30H73V38H27Z" fill="url(#s)"/>
+<rect x="19" y="19" width="62" height="12" rx="3" fill="url(#r)"/><rect x="19" y="69" width="62" height="12" rx="3" fill="url(#r)"/>
+<rect x="15" y="16.500" width="8" height="17" rx="3.500" fill="url(#k)"/><rect x="77" y="16.500" width="8" height="17" rx="3.500" fill="url(#k)"/><rect x="15" y="66.500" width="8" height="17" rx="3.500" fill="url(#k)"/><rect x="77" y="66.500" width="8" height="17" rx="3.500" fill="url(#k)"/>
+<path d="M50 63C37 54.500 36 43 43 41.500C47 40.700 50 44 50 46.500Z" fill="#f58f8f"/><path d="M50 63C63 54.500 64 43 57 41.500C53 40.700 50 44 50 46.500Z" fill="#dd6467"/>
 </svg>

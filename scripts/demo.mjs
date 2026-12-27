@@ -50,7 +50,7 @@ const HOME = [['큰딸', '엄마, 도시락 뚜껑에 써 주던 짧은 편지 �
 const papers = new Map();
 const paperOf = (serial, title, more, notes = HOME) => { const id = `cccccccc-cccc-4ccc-8ccc-00000000000${serial}`; papers.set(id, { id, manage: 'demo-manage-key-demo-0', link: `demo-family-demo-link${serial}`, title, guidance: '함께한 일 가운데 기억에 남는 일을 하나씩 써 주세요.', opensAt: null, locked: false, options: { ...FAMILY }, createdAt: Date.now(), expiresAt: Date.now() + 100 * DAY, owned: false, keep: null, ...more, notes: notes.map(([by, body, color], i) => ({ id: `dddddddd-dddd-4ddd-8ddd-0000000000${serial}${i}`, by, body, color, stickers: [[11], [], [5, 12], [3], [0, 0, 0], []][i % 6], at: Date.now() - (6 - i) * DAY })) }); };
 paperOf(1, '할머니, 생신 축하드려요', {}); paperOf(2, '엄마 아빠, 고마워요', { opensAt: Date.now() - 1000, options: { ...FAMILY, gift: 'star', look: 'night' } }); paperOf(3, '두 사람의 시작을 축하해', { opensAt: Date.now() + 3 * DAY });
-paperOf(4, '올해 우리 가족', { owned: true, expiresAt: null, options: { ...FAMILY, gift: 'tree', look: 'wood' } }); paperOf(5, '아버지, 응원할게요', { owned: true, march: true, options: { ...FAMILY, gift: 'crane' } });
+paperOf(4, '올해 우리 가족', { owned: true, expiresAt: Date.now() + 3 * DAY, options: { ...FAMILY, gift: 'tree', look: 'wood' } }); paperOf(5, '아버지, 응원할게요', { owned: true, march: true, options: { ...FAMILY, gift: 'crane' } });
 const APRIL = Date.parse('2027-04-01T00:00:00+09:00');
 const paperFace = one => ({ title: one.title, guidance: one.guidance, opensAt: one.opensAt, hidden: one.opensAt > Date.now(), locked: one.locked, options: one.options, createdAt: one.createdAt, expiresAt: one.expiresAt });
 const paperNotes = one => one.notes.map(({ id, by, body, color, stickers, at }) => ({ id, by, body, color, stickers, ...(one.options.dates ? { date: new Date(at + 9 * 36e5).toISOString().slice(0, 10) } : {}) }));
@@ -66,8 +66,21 @@ function family(path, body, role) {
     return face(one);
   }
   const teaches = role !== 'member', mine = () => [...papers.values()].filter(one => one.owned && (role === 'march') === !!one.march);
-  if (path === '/papers' && !body) return { limit: teaches ? 40 : 2, held: mine().length + (teaches ? boards.size : 0), papers: mine().map(one => ({ id: one.id, ...paperFace(one), notes: one.notes.length, keep: one.keep })) };
-  if (path === '/papers') { const { id, manage, options, ...rest } = body; if (!papers.has(id)) papers.set(id, { id, manage, link: `new-${id.slice(0, 18)}`, locked: false, ...rest, options: { ...FAMILY, ...options }, createdAt: Date.now(), expiresAt: manage ? Date.now() + 100 * DAY : null, owned: !manage, keep: null, notes: [] }); return deskOf(papers.get(id)); }
+  if (path === '/papers' && !body) return { now: Date.now(), limit: teaches ? 30 : 2, held: mine().length + (teaches ? boards.size : 0), papers: mine().map(one => ({ id: one.id, ...paperFace(one), notes: one.notes.length, keep: one.keep })) };
+  if (path === '/papers') {
+    const { id, manage, options, notes = [], ...rest } = body;
+    if (manage || !['member', 'march', 'teacher'].includes(role)) return null;
+    if (!papers.has(id)) {
+      const list = family(path, null, role);
+      if (list.held >= list.limit) return { failure: 'TOO_MANY_BOARDS' };
+      const expiresAt = teaches ? APRIL : Date.now() + 14 * DAY;
+      if (rest.opensAt >= expiresAt) return { failure: 'AFTER_DEADLINE' };
+      papers.set(id, { id, link: 'new-' + id.slice(0, 18), locked: false, ...rest, options: { ...FAMILY, ...options },
+        createdAt: Date.now(), expiresAt, owned: true, march: role === 'march', keep: null,
+        notes: notes.map(n => ({ ...n, id: crypto.randomUUID(), at: n.date ? Date.parse(n.date) : Date.now() })) });
+    }
+    return deskOf(papers.get(id));
+  }
   const [, , id, action] = path.split('/'), one = papers.get(id); if (!one) return null;
   const { manage: _, options, ...rest } = body;
   if (action === 'update') { Object.assign(one, rest); Object.assign(one.options, options); }
@@ -75,7 +88,7 @@ function family(path, body, role) {
   if (action === 'open') one.opensAt = Date.now();
   if (action === 'relink') one.link = `re-${id.slice(-12)}-${String(Date.now()).slice(-6)}`;
   if (action === 'remove') one.notes = one.notes.filter(n => n.id !== body.note);
-  if (action === 'claim') Object.assign(one, { owned: true, expiresAt: null });
+  if (action === 'claim') Object.assign(one, { owned: true, expiresAt: teaches ? Math.max(one.expiresAt, APRIL) : Date.now() + 14 * DAY });
   if (action === 'keep') Object.assign(one, body.keep ? { expiresAt: APRIL + 366 * DAY, keep: { can: false, undo: true } } : { expiresAt: APRIL, keep: { can: true, undo: false } });
   if (action === 'delete') { papers.delete(id); return { deleted: true }; }
   return deskOf(one);
@@ -123,6 +136,7 @@ createServer(async (request, response) => {
       let text = ''; for await (const part of request) text += part;
       if (role === 'replaced' && /\/rolling\/(boards|papers$)/.test(path)) { response.writeHead(401, { 'Content-Type': 'application/json' }); return response.end(JSON.stringify({ success: false, error: { code: 'SESSION_REQUIRED' } })); }
       const data = answer(path.replace('/api/v1/rolling', ''), text ? JSON.parse(text) : null, role);
+      if (data?.failure) { response.writeHead(409, { 'Content-Type': 'application/json' }); return response.end(JSON.stringify({ success: false, error: { code: data.failure } })); }
       response.writeHead(data ? 200 : 404, { 'Content-Type': 'application/json' }); return response.end(JSON.stringify(data ? { success: true, data } : { success: false, error: { code: 'BOARD_NOT_FOUND' } }));
     }
     if (DOORS[path]) { const [who, hash] = DOORS[path]; response.writeHead(200, { 'Content-Type': TYPES['.html'], 'Set-Cookie': `demo=${who}; Path=/` }); return response.end(`<!doctype html><script>localStorage.setItem('rolling-story-origin',location.origin);sessionStorage.clear();location.replace('/index.html${hash}')</script>`); }

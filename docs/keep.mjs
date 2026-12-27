@@ -1,4 +1,5 @@
 // 롤링페이퍼를 기기에 간직하기: 그림으로, 또는 연출까지 든 HTML 파일 하나로. 모두 이 기기 안에서 만들고 어디에도 보내지 않는다.
+import { forOfflineView } from './archive.mjs';
 import { artOf, ribbonOf } from './art.mjs';
 import { HANDS, dayText, fileName, fontOf, handOf, lookOf, wrapWords } from './core.mjs';
 import { SHEETS, letters } from './scene.mjs';
@@ -94,14 +95,14 @@ export async function toHtml({ board, who, received }) {
   // data: 주소의 모듈은 서로를 상대 주소로 부를 수 없다. 이름으로 부르게 바꾸고 import map 으로 잇는다.
   const imports = Object.fromEntries(await Promise.all(sources.map(async (text, at) => [MODULES[at], await inline(new Blob([text.replace(/(from |import\()'\.\/([\w/]+\.mjs)'/g, "$1'$2'")], { type: 'text/javascript' }))])));
   const [stickers, wall, fibre, rod, knob, pen] = art, style = css.replaceAll('url(art/stickers.webp)', `url(${stickers})`).replaceAll('url(art/wall.webp)', `url(${wall})`).replaceAll('url(art/paper.webp)', `url(${fibre})`).replaceAll('url(art/rod.webp)', `url(${rod})`).replaceAll('url(art/knob.webp)', `url(${knob})`).replaceAll(`url(${file}.woff2)`, `url(${pen})`).replace(/url\((?!data:)[^)]*\)/g, 'none');
-  const { id, title, options } = board, safe = value => JSON.stringify(value).replace(/</g, '\\u003c'), name = document.createElement('title'); name.textContent = title;
+  const { title } = board, safe = value => JSON.stringify(value).replace(/</g, '\\u003c'), name = document.createElement('title'); name.textContent = title;
   const top = document.createElement('div'); top.className = 'head'; const heading = document.createElement('h1'); heading.textContent = title; top.append(heading);
   const html = `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 ${name.outerHTML}
 <style>${style}</style>
-<script type="application/json" id="data">${safe({ board: { id, title, options }, who, received, picture: cover })}</script>
+<script type="application/json" id="data">${safe({ ...forOfflineView(board, received), who, picture: cover })}</script>
 ${file ? `<script type="text/plain" id="font-license">${license.replace(/</g, '&lt;')}</script>\n` : ''}<script type="importmap">${safe({ imports })}</script>
 </head><body class="saved" data-hand="${hand in HANDS ? hand : 'pen'}">
 <main id="main" tabindex="-1">${top.outerHTML}${letters(who, received, false, board).outerHTML}</main>

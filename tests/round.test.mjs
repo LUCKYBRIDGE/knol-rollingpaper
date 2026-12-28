@@ -63,3 +63,17 @@ test('기존 익명·확인 대기·돌려보낸 글도 계정 ID로만 작성�
   assert.equal(accountWriter({from:'unknown'},names),null);
   assert.equal(accountWriter({from:null},names),null);
 });
+
+test('간편 명단의 계정 글과 직접 입력은 같은 번호에서 구별하고 다른 번호에는 섞지 않는다', async () => {
+  const {accountWriter,authoredNotes}=await import('../docs/core.mjs');
+  const board={quickSize:22},writer={id:'seat:4',number:4};
+  const names=new Map([['seat:4','4번']]);
+  const signed={from:'seat:4',writerName:'라온',to:'seat:5',status:'waiting'};
+  const guest={from:null,guest:'4번',to:'seat:6',status:'approved'};
+  const other={from:'seat:14',writerName:'라온',to:'seat:5',status:'waiting'};
+  const notes=[signed,guest,other];
+  assert.deepEqual(authoredNotes(board,writer,notes),[signed,guest]);
+  assert.equal(accountWriter(signed,names),'seat:4');
+  assert.equal(accountWriter(guest,names),null);
+  assert.deepEqual(writingRecord(board,[{id:'seat:5',number:5}],writer,notes).waiting,[{id:'seat:5',number:5}]);
+});

@@ -230,6 +230,7 @@ export function writingRules(board) {
     edit: allowEdit !== false, erase: allowErase !== false, hints: showHints !== false, progress: showProgress !== false };
 }
 const MESSAGES = {
+  NUMBER_OUTSIDE_BOARD: '내 번호가 간편 명단에 없어요. 선생님께 명단을 확인해 달라고 해 주세요.',
   CARD_INVALID: '카드가 맞지 않거나 기간이 끝났어요. 내 번호와 열람번호 또는 최신 카드를 확인해 주세요.',
   CARD_LOCKED: '열람번호를 여러 번 잘못 입력했어요. 10분 후에 다시 시도하거나 개인 QR을 찍어 주세요.',
   CARD_NOT_OPEN: '아직 공개 전이에요. 선생님이 공개하면 이 카드를 다시 열어 주세요.',
@@ -265,7 +266,7 @@ export function nextLetter(students, self) {
 
 /** 교사 전용. 비회원이 적은 이름을 학생 계정의 실적으로 합치지 않는다. */
 export function authoredNotes(board, writer, notes) {
-  return notes.filter(n => board.quickSize ? n.guest === writer.number + '번' : n.from === writer.id);
+  return notes.filter(n => board.quickSize ? (n.guest === writer.number + '번' || (n.from === writer.id && n.writerName !== undefined)) : n.from === writer.id);
 }
 
 export function writingRecord(board, people, writer, notes) {

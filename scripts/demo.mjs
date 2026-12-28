@@ -6,6 +6,7 @@
 //   /family    가족 롤링페이퍼             /surprise 열린 깜짝 편지(/surprise/later 열리기 전)   /manage 만든 사람의 관리   /member 일반 계정의 목록   /march 3월의 선생님
 //   /replaced  다른 기기에서 로그인해 로그아웃된 학생
 //   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… HAND=round(serif, plain) 으로 바꿀 수 있다
+//   /link      로그인한 학생이 공유 링크로 들어오기     /link/guest    같은 링크로 비회원 참여
 import { randomBytes, randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -38,6 +39,7 @@ const XMAS = '99999999-9999-4999-8999-999999999992', GIFT = 'aaaaaaaa-aaaa-4aaa-
 for (const [id, from, title] of [[XMAS, FLOWER, '메리 크리스마스, 우리 반'], [GIFT, BIRTHDAY, '메리 크리스마스']]) boards.set(id, { board: { ...boards.get(from).board, id, title, options: { gift: 'tree' } }, notes: id === XMAS ? boards.get(from).notes.map(n => ({ ...n, id: `x${n.id}` })) : [] });
 const EVE = '88888888-8888-4888-8888-888888888882'; boards.set(EVE, { board: { ...boards.get(BIRTHDAY).board, id: EVE, options: { gift: 'star' } }, notes: [] });
 boards.set(SKY, { board: { id: SKY, kind: 'class', title: '우리 반에게', guidance: '', open: true, opensAt: Date.now() - 1000, link: 'demo-link-demo-link-01', options: { gift: 'star', look: 'night' } }, notes: boards.get(TOGETHER).notes.map(n => ({ ...n, id: `k${n.id}`, status: 'approved' })) });
+boards.get(WRITING).board.link = 'demo-link-demo-link-02';
 for (const one of boards.values()) one.board.kind ??= 'each';
 for (const one of boards.values()) one.board.options = { ...LOOK, ...one.board.options };
 const day = (n, board) => (n.showDate ?? board.options.dates) ? { date: new Date(n.updatedAt + 9 * 36e5).toISOString().slice(0, 10) } : {};
@@ -126,6 +128,21 @@ function demoRead(body) {
 function answer(path, body, role) {
   if (path === '/read-card' && body) return demoRead(body);
   if (/^\/(papers|family)/.test(path)) return family(path, body, role);
+  const studentLink = /^\/guest\/([\w-]{22})\/student(?:\/(note|erase))?$/.exec(path);
+  if (studentLink) {
+    const one = linked(studentLink[1]);
+    if (!one || role !== 'student') return null;
+    if (!one.board.quickSize) return full(one, false);
+    if (one.board.open) return answer('/guest/' + studentLink[1], null, 'guest');
+    const me = { ...students[0], id:'seat:1' };
+    if (body && studentLink[2]) {
+      if (body.to === me.id) return { failure:'STUDENT_NOT_FOUND' };
+      one.notes = one.notes.filter(n => n.from !== me.id || n.to !== body.to);
+      if (studentLink[2] === 'note') one.notes.push({...note(me.id,body.to,body.body,body.color,'waiting'),writerName:me.name,stickers:body.stickers??[]});
+    }
+    return {linkedStudent:true,teaches:false,stickers:true,board:one.board,me,received:null,
+      students:receivers(one.board).filter(s=>s.id!==me.id).map(s=>({...s,note:one.notes.find(n=>n.to===s.id&&n.from===me.id)??null}))};
+  }
   const visit = /^\/guest\/([\w-]{22})(\/note)?$/.exec(path);
   if (visit) {
     const one = linked(visit[1]); if (!one) return null;
@@ -156,7 +173,7 @@ function answer(path, body, role) {
   }
   const data = full(one, teaches); return { ...data, skipped, ...(teaches ? { board: { ...data.board, ...season(one.board, role) } } : {}) };
 }
-const DOORS = { '/family': ['guest', '#/f/demo-family-demo-link1'], '/surprise': ['guest', '#/f/demo-family-demo-link2'], '/surprise/later': ['guest', '#/f/demo-family-demo-link3'], '/manage': ['guest', '#/m/cccccccc-cccc-4ccc-8ccc-000000000001.demo-manage-key-demo-0'], '/member': ['member', '#/'], '/march': ['march', '#/'], '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/tree': ['student', `#/b/${XMAS}`], '/write/tree': ['student', `#/b/${GIFT}`], '/write/star': ['student', `#/b/${EVE}`], '/star': ['student', `#/b/${STAR}`], '/guest/star': ['guest', '#/g/demo-link-demo-link-01'], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'], '/replaced': ['replaced', '#/'] };
+const DOORS = { '/link': ['student', '#/g/demo-link-demo-link-02'], '/link/guest': ['guest', '#/g/demo-link-demo-link-02'], '/family': ['guest', '#/f/demo-family-demo-link1'], '/surprise': ['guest', '#/f/demo-family-demo-link2'], '/surprise/later': ['guest', '#/f/demo-family-demo-link3'], '/manage': ['guest', '#/m/cccccccc-cccc-4ccc-8ccc-000000000001.demo-manage-key-demo-0'], '/member': ['member', '#/'], '/march': ['march', '#/'], '/': ['student', `#/b/${OPEN}`], '/write': ['student', `#/b/${WRITING}`], '/flower': ['student', `#/b/${FLOWER}`], '/tree': ['student', `#/b/${XMAS}`], '/write/tree': ['student', `#/b/${GIFT}`], '/write/star': ['student', `#/b/${EVE}`], '/star': ['student', `#/b/${STAR}`], '/guest/star': ['guest', '#/g/demo-link-demo-link-01'], '/write/flower': ['student', `#/b/${BIRTHDAY}`], '/home': ['student', '#/'], '/teacher': ['teacher', '#/'], '/teacher/board': ['teacher', `#/b/${WRITING}`], '/teacher/class': ['teacher', `#/b/${TOGETHER}`], '/write/class': ['student', `#/b/${TOGETHER}`], '/guest': ['guest', '#/g/demo-link-demo-link-00'], '/welcome': ['guest', '#/'], '/replaced': ['replaced', '#/'] };
 createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname), role = /demo=(\w+)/.exec(request.headers.cookie ?? '')?.[1] ?? 'student';
   try {

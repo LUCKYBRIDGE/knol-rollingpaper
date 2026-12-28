@@ -58,6 +58,7 @@ function ask(title, text, yes, work, extra = null) {
 // ── 시작과 이동 ─────────────────────────────
 function applySession(session) {
   me = session.signedIn ? session : null;
+  if (me?.role === 'student') void import('./quiz-invitations.js');
   member = !me && session.member === true && session.personId ? session : null;
   setPerson((me ?? member)?.personId ?? '');
   account.hidden = !me && !member;

@@ -50,7 +50,7 @@ export const placeOf = node => { const box = node.getBoundingClientRect(), angle
 export const TALES = {
   crane: { full: count => `글 ${count}개가 종이학으로 접혀 있어요.`, hint: ' 마개를 위로 끌어 뽑아 보세요.', open: '병 열어 보기', again: '병 다시 보기', preview: '병 여는 장면 보기', each: '학생이 저마다 병을 열어 볼 수 있어요.', tip: ' 쓴 글은 종이학으로 접혀 병에 담겨요.', saved: '종이학으로 접어 병에 담았어요.', wait: '공개되는 날 여기에 병이 나타나요.' },
   flower: { full: count => `글 ${count}개가 종이꽃으로 접혀 꽃다발이 됐어요.`, hint: ' 끈을 아래로 당겨 풀어 보세요.', open: '꽃다발 풀기', again: '꽃다발 다시 보기', preview: '꽃다발 푸는 장면 보기', each: '학생이 저마다 꽃다발을 풀어 볼 수 있어요.', tip: ' 쓴 글은 종이꽃으로 접혀 꽃다발이 돼요.', saved: '종이꽃으로 접어 꽃다발에 꽂았어요.', wait: '공개되는 날 여기에 꽃다발이 나타나요.' },
-  star: { full: count => `글 ${count}개가 밤하늘의 별이 됐어요.`, hint: ' 가장 밝은 별을 아래로 끌어 보세요.', open: '별 내려 보기', again: '별 다시 보기', preview: '별 내려오는 장면 보기', each: '학생이 저마다 별을 내려 볼 수 있어요.', tip: ' 쓴 글은 종이별로 접혀 밤하늘에 떠요.', saved: '종이별로 접어 밤하늘에 띄웠어요.', wait: '공개되는 날 여기에 별이 떠요.' },
+  star: { full: count => `편지 ${count}장이 밤하늘의 종이별로 접혀 있어요.`, hint: ' 가장 밝은 별을 아래로 끌어 보세요.', open: '별 내려 보기', again: '별 다시 보기', preview: '별 내려오는 장면 보기', each: '학생이 저마다 별을 내려 볼 수 있어요.', tip: ' 쓴 글은 종이별로 접혀 밤하늘에 떠요.', saved: '종이별로 접어 밤하늘에 띄웠어요.', wait: '공개되는 날 여기에 별이 떠요.' },
   tree: { full: count => `편지 ${count}장이 트리 장식으로 접혀 있어요.`, hint: ' 꼭대기 별을 아래로 당겨 보세요.', open: '장식 펼쳐 보기', again: '트리 다시 보기', preview: '트리 장식 펼치는 장면 보기', each: '학생이 저마다 트리 장식을 펼쳐 볼 수 있어요.', tip: ' 쓴 글은 종이 장식으로 접혀 트리에 걸려요.', saved: '종이 장식으로 접어 트리에 걸었어요.', wait: '공개되는 날 여기에 트리가 나타나요.' },
 };
 export const taleOf = board => TALES[lookOf(board).gift] ?? TALES.crane;

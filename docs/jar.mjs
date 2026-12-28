@@ -6,7 +6,7 @@ import { arrange, makeBouquet } from './bouquet.mjs';
 import { makeCranes, makeMixed } from './crane.mjs';
 import { makeLens } from './lens.mjs';
 import { EVE, hang, makeTree, treeTiming } from './tree.mjs';
-import { NOISE, SKY, constellation, makeNight } from './night.mjs';
+import { NOISE, SKY, constellation, makeNight, starTiming } from './night.mjs';
 
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -254,32 +254,44 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
   }
 
   const spot = new Vector3(), ahead = new Vector3(), side = new Vector3(), up = new Vector3(), matrix = new Matrix4(), basis = new Matrix4(), turn = new Quaternion(), flat = new Quaternion(), scale = new Vector3(), Z = new Vector3(0, 0, 1);
-  const christmas = festive ? treeTiming(count) : null;
-  // 꼭대기 별이 맨 마지막에 떨어진다. 다시 보기에서도 같은 장식이 같은 글로 돌아간다.
-  function resetTree() {
-    birds.forEach((bird, i) => { fresh(bird).order = i ? i - 1 : count - 1; });
+  const sequence = festive ? treeTiming(count) : starry ? starTiming(count) : null;
+  // 같은 프레임의 별과 꼬리는 같은 시각, 같은 투영 크기를 사용한다.
+  let skyHalf = 0, skyHigh = 0, alignStars = 0;
+  // 하늘은 가장 밝은 별부터, 트리는 꼭대기 별을 마지막으로. 되감을 때도 글마다 같은 길을 쓴다.
+  function resetSequence(stretch = 0) {
+    birds.forEach((bird, i) => { bird.pull = stretch; fresh(bird).order = starry ? i : i ? i - 1 : count - 1; });
   }
-  const soft = gift !== 'crane', exitGap = starry || festive ? Math.min(.36, 4 / count) : posy ? Math.min(.27, 3 / count) : Math.min(.19, 2.3 / count), TRIP = starry || festive ? 5 : posy ? 4.3 : 3.2, POP = 1.15;
+  const soft = gift !== 'crane', exitGap = posy ? Math.min(.27, 3 / count) : Math.min(.19, 2.3 / count), TRIP = posy ? 4.3 : 3.2, POP = 1.15;
   const pull = { want: 0, now: 0 }; let jolt = 9, squeak = 0, popped = false, tied = 9;
   const Y = new Vector3(0, 1, 0), whirl = new Quaternion(), lean = new Quaternion(); let gathered = still || !posy ? 9 : 0;
-  const begins = bird => christmas ? christmas.leave(bird.order) : POP + .1 + bird.order * play.gap + (bird.final ? .25 : 0), fresh = bird => Object.assign(bird, { path: null, goal: undefined, box: null, aimed: false, gone: false, landed: false, faded: false, lifted: false });
+  const begins = bird => sequence ? sequence.leave(bird.order) : POP + .1 + bird.order * play.gap + (bird.final ? .25 : 0), fresh = bird => Object.assign(bird, { path: null, goal: undefined, box: null, aimed: false, gone: false, landed: false, faded: false, lifted: false });
   /** 꽃다발이 다 묶였다. 살짝 흔들리며 반짝이고, 처음 보는 꽃다발처럼 다시 풀 수 있다. */
   function finish() { const { ready, onPage, onDone } = play; play = null; popped = false; squeak = 0; jolt = 0; tied = 0; if (!ready) onPage(); onSound('tap'); onDone(); }
   /** 화면의 점(px)을 학이 내려앉는 평면의 자리로 바꾼다. */
   const unit = () => 2 * (far - NEAR) * Math.tan(camera.fov * Math.PI / 360) / height;
-  /** 별이 내려오는 길. 자리는 보고 있는 곳(aim)에서 잰다. 하늘에서 뚝 떨어지듯 내려왔다가 앞으로 크게 돌아 글 자리로 간다. */
-  function fall(bird, order, target) {
-    const half = width * unit() / 2, tall = height * unit() / 2, way = order % 2 ? 1 : -1, from = starAt(bird, new Vector3()), points = [from, new Vector3(from.x * 1.04, from.y + .22, from.z + .5)];
-    if (bird.final) for (const [x, y, z] of [[.5, -.45, .5], [-.55, -.5, 1.6], [-.72, .35, 2.6], [.1, .68, NEAR + .5], [.7, .2, NEAR + .75]]) points.push(new Vector3(half * x, tall * y, z));
-    else points.push(new Vector3(from.x * .8 + way * half * .18, -tall * .15, .4), new Vector3(from.x * .3 + way * half * (.34 + order % 4 * .13), -tall * (.3 + order % 3 * .14), 1.7), new Vector3(target.x * .6 + way * half * (.2 + order % 3 * .14), (target.y - HEIGHT) * .5 - tall * .1, NEAR + .3));
-    points.push(new Vector3(target.x + (Math.sign(target.x) || way) * .25, target.y - HEIGHT + .55, NEAR + .75), new Vector3(target.x, target.y - HEIGHT, target.z));
-    return new CatmullRomCurve3(points, false, 'centripetal');
+  // 원래 별자리에서 조그만 호를 그려 앞으로 떠오른다. 별 모양을 유지한 채 각자 편지 자리를 찾는다.
+  // 배경을 걷어 낸 뒤 실제 종이 자리를 알아도 별이나 빛의 꼬리가 다른 자리로 튀지 않는다.
+  function fall(bird, target) {
+    const side = Math.sign(bird.at.x) || (bird.order % 2 ? 1 : -1);
+    return { getPointAt(t, point) {
+      const lift = smooth(0, .32, t), drift = smooth(.32, .44, t);
+      const arc = Math.sin(lift * Math.PI), wide = camera.aspect > 1.15;
+      const x = skyHalf * (bird.at.x * .48 + side * .035 * Math.sin(drift * Math.PI) - (wide ? .24 * (1 - stageRise) : 0));
+      const y = skyHigh * (bird.at.y * .39 + .09 + .035 * Math.cos(drift * Math.PI));
+      starAt(bird, point);
+      point.x = lerp(point.x, x, lift) + side * arc * .12;
+      point.y = aim.y + lerp(point.y, y, lift) + arc * .16;
+      point.z = lerp(point.z, NEAR + .18, lift);
+      point.lerp(target, alignStars);
+      // 좌우를 건너가는 별은 서로 다른 높이로 스쳐 지나간다.
+      point.y += Math.sin(alignStars * Math.PI) * side * Math.min(.23, Math.abs(target.x - x) * .14);
+    } };
   }
   const at0 = new Vector3(), GOLD = [1, .84, .5];
   /** 별자리 속 별의 자리. 넓은 화면에서는 조금 옆으로 퍼진다. */
-  const starAt = (bird, out) => out.set(bird.at.x * (camera.aspect > 1.15 ? 1.42 : 1.12), bird.at.y * 1.12 + .42, bird.at.z), seats = birds.map(() => new Vector3()), trail = new Vector3();
+  const seats = birds.map(() => new Vector3()), ages = new Float32Array(count), trail = new Vector3();
+  const starAt = (bird, out) => out.set(bird.at.x * (camera.aspect > 1.15 ? 1.44 : 1.16), bird.at.y * 1.08 + .16, bird.at.z);
   function route(bird, order, target) {
-    if (starry) return fall(bird, order, target);
     const half = width * unit() / 2, tall = height * unit() / 2, wide = Math.min(1.7, half * .8), way = order % 2 ? 1 : -1, points = [bird.at.clone(), new Vector3(bird.at.x * .3, 2.1, bird.at.z * .3), new Vector3(0, 2.95, 0)];
     if (bird.final) { // 마지막 한 마리는 화면을 크게 한 바퀴 돈 뒤 내려앉는다.
       points.push(new Vector3(.5, 4.2, .9));
@@ -310,6 +322,11 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
 
   function pose(time) {
     const s = play ? play.time : -1, u = unit(), targets = play && play.ready !== !!play.back ? play.targets() : null;
+    if (starry) {
+      skyHalf = width * u / 2;
+      skyHigh = height * u / 2;
+      alignStars = smooth(sequence.clear + .04, sequence.clear + 1.43, s);
+    }
     let landed = 0;
     birds.forEach((bird, i) => {
       let fold = 1, wings = bird.wings, tip = 0, show = 2;
@@ -319,20 +336,30 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
         if (away > 0) { spot.x += Math.cos(bird.phase + away * 2.6) * away * 1.5; spot.z += Math.sin(bird.phase + away * 2.6) * away * 1.1; spot.y += away * (1.5 + bird.late * .9); turn.multiply(whirl.setFromAxisAngle(Z, away * 3.4)); wings = lerp(.12, wings, smooth(.35, 1, come)); show = 1; scale.multiplyScalar(smooth(0, .35, come)); }
         wings += Math.sin(time * 1.1 + bird.phase) * .025; tip = Math.sin(time * 1.7 + bird.phase) * .02; show = 1; spot.applyAxisAngle(Z, vessel.rotation.z * 1.4);
       }
-      if (starry) { // 멀리서는 빛나는 별이고, 끌거나 열면 빛이 걷히며 종이별이 드러난다.
-        const near = play ? smooth(.1, POP + .5, s) : pull.now * .8, wink = .5 + .5 * Math.sin(time * (.9 + bird.late * 1.3) + bird.phase), hop = Math.exp(-jolt * 2.2) * Math.max(0, Math.sin(jolt * 9 - i * .5));
-        starAt(bird, spot); seats[i].copy(spot).y += aim.y; spot.y += aim.y + Math.sin(time * .8 + bird.phase) * .02 - (play ? 0 : pull.now * (i ? .12 : .4)) + hop * .06; if (!i && !play) seats[0].y = spot.y;
-        const bright = i ? 1 : 1.35; scale.setScalar(size * bright * lerp(.24 + .02 * wink, .46, near)); turn.multiply(whirl.setFromAxisAngle(Z, Math.sin(time * .5 + bird.phase) * .12 + near * .5)); wings = lerp(.85, .34, near); tip = 0; show = 1;
-        bird.glow = bright * lerp(.62 + .38 * wink, .34, near) + hop * .5; bird.beam = lerp(1.15, 1.5, near);
-      }
       const start = play ? begins(bird) : Infinity;
+      if (starry) {
+        const age = s - start;
+        ages[i] = age;
+        const pulse = smooth(-.46, -.08, age) * (1 - smooth(-.08, .24, age));
+        const wink = .5 + .5 * Math.sin(time * (.9 + bird.late * 1.3) + bird.phase);
+        const hop = Math.exp(-jolt * 2.2) * Math.max(0, Math.sin(jolt * 9 - i * .5));
+        starAt(bird, spot);
+        const stretch = play ? (bird.pull ?? 0) * (1 - smooth(.55, 1.08, s)) : pull.now;
+        spot.y += aim.y - stretch * (i ? .1 : .32) + hop * .06;
+        seats[i].copy(spot);
+        scale.setScalar(bird.small * (.97 + .05 * wink + .17 * pulse));
+        turn.multiply(whirl.setFromAxisAngle(Z, Math.sin(time * .65 + bird.phase) * .09));
+        wings = .36; tip = 0; show = 1;
+        bird.glow = (i ? .36 : .56) + .14 * wink + .62 * pulse + .35 * hop;
+        bird.beam = i ? 1 : 1.12;
+      }
       if (festive) { // 걸려 있을 때는 빛나는 장식이다. 끌거나 열면 광택이 걷히며 종이가 드러난다.
         const bare = play ? smooth(start - .34, start + .55, s) : pull.now * .45, sway = Math.sin(time * 1.1 + bird.phase) * .035 + Math.sin(jolt * 11 + bird.phase) * .22 * Math.exp(-jolt * 2.4);
         spot.applyAxisAngle(Z, vessel.rotation.z); if (!i) spot.y -= play ? 0 : pull.now * .16; scale.setScalar(bird.small); turn.multiply(whirl.setFromAxisAngle(Z, i ? sway : sway * .3)); show = 1; tip = 0;
         cranes.gloss.setX(i, .69 * (1 - bare)); if (!i) cranes.paint.setXYZW(0, lerp(1, bird.paper[0], bare), lerp(.78, bird.paper[1], bare), lerp(.34, bird.paper[2], bare), bare > .5 ? notes[0].pattern ?? 0 : 0); /* 꼭대기 별은 금빛이다가 제 종이 색을 드러낸다. */ wings = bird.kind === 'flower' ? .82 : i ? .05 : lerp(.55, .25, bare); bird.glow = i ? .22 * (1 - bare) : lerp(.46, .34, bare) + .12 * Math.sin(time * 1.4); bird.beam = i ? .9 : 1.25;
         if (play) bird.glow += .68 * smooth(start - .4, start, s) * (1 - smooth(start, start + .3, s));
       }
-      const t = christmas ? (play ? christmas.progress(s, bird.order) : -1) : (s - start) / (bird.final ? TRIP * 1.2 : TRIP), back = play?.back;
+      const t = sequence ? (play ? sequence.progress(s, bird.order) : -1) : (s - start) / (bird.final ? TRIP * 1.2 : TRIP), back = play?.back;
       if (starry || festive) { /* 위에서 다 정했다. */ } else if (posy) { if (play && t <= 0) { const free = smooth(POP - .1, POP + .7, s); spot.y += free * .1 + Math.sin(time * 5 + bird.phase) * .012 * free; wings += .08 * free; } } else if (play && t <= 0) { const shiver = smooth(.2, 1.1, s); wings += Math.sin(time * 19 + bird.phase) * .07 * shiver; spot.y += Math.max(0, Math.sin(time * 9 + bird.phase)) * .025 * shiver; }
       if (!soft && !play && (pull.now > .02 || jolt < 1)) { wings += Math.sin(time * 19 + bird.phase) * .07 * pull.now; spot.y += Math.abs(Math.sin(time * 9 + bird.phase)) * (.02 * pull.now + .09 * Math.exp(-jolt * 5) * smooth(0, .08, jolt)); }
       if (t > 0) {
@@ -346,43 +373,70 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
         const floor = HEIGHT - height * u * .75; const y = Math.max(floor, goal.y);
         if (!bird.path || box && !bird.aimed) {
           const target = new Vector3(goal.x, y, goal.z);
-          bird.path = festive ? fromTree(bird, target) : route(bird, bird.order, target);
+          bird.path = starry ? fall(bird, target) : festive ? fromTree(bird, target) : route(bird, bird.order, target);
           bird.aimed = !!box;
-          if (!festive) { bird.path.arcLengthDivisions = 60; bird.path.getLength(); }
+          if (!sequence) { bird.path.arcLengthDivisions = 60; bird.path.getLength(); }
         }
-        const go = clamp(t), e = festive ? go : starry ? (go < .12 ? go * go * 2.2 : go < .56 ? lerp(.0317, .92, (go - .12) / .44) : lerp(.92, 1, smooth(.56, .97, go))) : posy ? (go < .14 ? go * go * 2.4 : go < .6 ? lerp(.047, .93, (go - .14) / .46) : lerp(.93, 1, smooth(.6, .97, go))) : go < .16 ? go * go * 2.2 : go < .84 ? lerp(.0563, .9, (go - .16) / .68) : 1 - (1 - (go - .84) / .16) ** 2 * .1;
-        bird.path.getPointAt(clamp(e), spot); bird.path.getPointAt(clamp(e + .012), ahead); if (!festive && e > .985) bird.path.getTangentAt(.985, ahead).add(spot);
-        const out = smooth(.1, .24, go), open = festive ? clamp((go - .445) / .535) : starry ? clamp((go - .42) / .56) : posy ? clamp((go - .56) / .42) : smooth(.78, 1, go);
+        const go = clamp(t), e = sequence ? go : posy ? (go < .14 ? go * go * 2.4 : go < .6 ? lerp(.047, .93, (go - .14) / .46) : lerp(.93, 1, smooth(.6, .97, go))) : go < .16 ? go * go * 2.2 : go < .84 ? lerp(.0563, .9, (go - .16) / .68) : 1 - (1 - (go - .84) / .16) ** 2 * .1;
+        bird.path.getPointAt(clamp(e), spot); bird.path.getPointAt(clamp(e + .012), ahead); if (!sequence && e > .985) bird.path.getTangentAt(.985, ahead).add(spot);
+        const out = smooth(.1, .24, go), open = sequence ? clamp((go - .445) / .535) : posy ? clamp((go - .56) / .42) : smooth(.78, 1, go);
         ahead.sub(spot).normalize(); up.set(-ahead.x * .35, 1, -ahead.z * .35).normalize(); side.crossVectors(ahead, up).normalize(); up.crossVectors(side, ahead);
-        if (festive) {
+        if (starry) {
+          // 접힌 별의 앞면을 계속 보여 준다. 별 모양이 오각형으로 납작해질 때만 띠 방향을 돌린다.
+          turn.copy(bird.rest).multiply(whirl.setFromAxisAngle(Z, .26 * Math.sin(go * 12) * (i % 2 ? 1 : -1)));
+          turn.multiply(lean.setFromAxisAngle(Y, .35 * Math.sin(go * 10)));
+        } else if (festive) {
           turn.copy(bird.rest).multiply(whirl.setFromAxisAngle(Z, Math.sin(go * 9) * .29 * (i % 2 ? 1 : -1)));
           turn.multiply(lean.setFromAxisAngle(Y, Math.sin(go * 7) * .45));
         } else if (soft) {
           turn.setFromAxisAngle(up.set(-ahead.y, ahead.x, 0).normalize(), .5).multiply(whirl.setFromAxisAngle(Z, (time * 1.5 + bird.phase) * (bird.order % 2 ? 1 : -1))); turn.slerpQuaternions(bird.rest, turn, smooth(0, .22, go));
         } else { turn.setFromRotationMatrix(basis.makeBasis(ahead, up, side)); turn.slerpQuaternions(bird.rest, turn, smooth(0, .12, go)); }
-        if (starry) spot.y += aim.y;
         const glide = .55 + .45 * Math.sin(time * 1.7 + bird.phase), stroke = Math.sin(time * bird.beat * TAU + bird.phase);
-        wings = lerp(1.3, .18 + stroke * (.3 + .42 * glide), out); tip = Math.cos(time * bird.beat * TAU + bird.phase) * -.42 * out * glide; if (starry || festive) { const fly = starry ? aim.y : 0, sky = night ?? tree; wings = festive && bird.kind === 'flower' ? .8 : (festive ? .12 : .34) * (1 - smooth(.1, .5, open)); tip = 0; const lit = out * (1 - smooth(.05, .5, open)); bird.glow = (festive ? lerp(.85, .36, out) : lerp(.34, .2, out)) * (1 - smooth(.1, .6, open)); for (let j = 0; j < sky.TAIL; j += 1) { bird.path.getPointAt(clamp(e - (j + 1) * .011), trail); trail.y += fly; trail.x += Math.sin(j * 7.1 + bird.phase) * .012 * j; trail.y += Math.cos(j * 5.3 + bird.phase) * .012 * j; sky.tail(i, j, trail, lit * (.55 + .45 * Math.sin(time * 13 + j * 2.4)), bird.tone); } } else if (posy) { wings = lerp(bird.wings, .74 + stroke * .1, out) ; tip = Math.sin(time * 3.1 + bird.phase) * .07 * out * (1 - open); spot.y += Math.sin(time * 1.9 + bird.phase) * .05 * out * (1 - open); } else spot.y -= stroke * .05 * out;
-        const w = box ? box.w * u : 1, h = box ? box.h * u : 1, bigger = festive ? lerp(bird.small, Math.min(.83, 1.55 / Math.sqrt(count), .33 * width * u), smooth(.02, .42, go)) : starry ? lerp(size * .46, size, smooth(.02, .4, go)) : posy ? lerp(size, Math.min(.68, size * 1.12), out) : lerp(size * (1 - .3 * smooth(0, .07, go)), Math.min(.98, size * 1.4), out);
-        flat.setFromAxisAngle(Z, box ? -box.turn : 0); if (soft) { turn.slerp(flat, smooth(posy ? .46 : .36, posy ? .62 : .5, go)); lean.setFromAxisAngle(side.set(-.86, .5 * (bird.order % 2 ? 1 : -1), 0), (posy ? .62 : .5) * smooth(posy ? .46 : .36, posy ? .62 : .5, go) * (1 - smooth(.8, .97, go))); turn.multiply(lean); } else turn.slerp(flat, smooth(.74, .95, go)); fold = 1 - open;
+        wings = lerp(1.3, .18 + stroke * (.3 + .42 * glide), out); tip = Math.cos(time * bird.beat * TAU + bird.phase) * -.42 * out * glide;
+        if (sequence) {
+          const sky = night ?? tree;
+          wings = festive && bird.kind === 'flower' ? .8 : (festive ? .12 : .34) * (1 - smooth(.1, .5, open));
+          tip = 0;
+          const lit = out * (1 - smooth(.05, .5, open)) * (starry ? 1 - alignStars : 1);
+          bird.glow = lerp(.85, .36, out) * (1 - smooth(.1, .6, open));
+          if (sky) for (let j = 0; j < sky.TAIL; j++) {
+            if (!lit) { sky.tail(i, j, spot, 0, bird.tone); continue; }
+            bird.path.getPointAt(clamp(e - (j + 1) * .011), trail);
+            trail.x += Math.sin(j * 7.1 + bird.phase) * .008 * j;
+            trail.y += Math.cos(j * 5.3 + bird.phase) * .008 * j;
+            sky.tail(i, j, trail, lit * (.7 + .30 * Math.sin(time * 13 + j * 2.4)), bird.tone);
+          }
+        } else if (posy) { wings = lerp(bird.wings, .74 + stroke * .1, out) ; tip = Math.sin(time * 3.1 + bird.phase) * .07 * out * (1 - open); spot.y += Math.sin(time * 1.9 + bird.phase) * .05 * out * (1 - open); } else spot.y -= stroke * .05 * out;
+        const w = box ? box.w * u : 1, h = box ? box.h * u : 1, bigger = festive ? lerp(bird.small, Math.min(.83, 1.55 / Math.sqrt(count), .33 * width * u), smooth(.02, .42, go)) : starry ? lerp(bird.small * 1.1, Math.min(.72, 1.4 / Math.sqrt(count), .27 * width * u, bird.small * 1.25), smooth(.01, .32, go)) : posy ? lerp(size, Math.min(.68, size * 1.12), out) : lerp(size * (1 - .3 * smooth(0, .07, go)), Math.min(.98, size * 1.4), out);
+        flat.setFromAxisAngle(Z, box ? -box.turn : 0);
+        if (soft) {
+          const face = smooth(starry ? .41 : posy ? .46 : .36, starry ? .54 : posy ? .62 : .5, go);
+          turn.slerp(flat, face);
+          lean.setFromAxisAngle(side.set(-.86, .5 * (bird.order % 2 ? 1 : -1), 0), (posy ? .62 : .5) * face * (1 - smooth(.8, .97, go)));
+          turn.multiply(lean);
+        } else turn.slerp(flat, smooth(.74, .95, go));
+        fold = 1 - open;
         const settle = soft ? smooth(.66, .96, go) : smooth(.84, 1, go); scale.set(lerp(bigger, w, settle), lerp(bigger, h, settle), lerp(bigger, Math.min(w, h), settle)); spot.z += Math.sin(open * Math.PI) * .22;
         if (box && t >= 1) { spot.set(goal.x, goal.y, goal.z); if (back) { if (t < 1.2 && !bird.faded) { bird.faded = true; play.onFade(i); } } else if (!bird.landed) { bird.landed = true; play.onLand(i); onSound('paper'); } show = 1 - smooth(1.03, 1.12, t); landed += t > 1.12 ? 1 : 0; }
         if (back && t < 1 && !bird.lifted) { bird.lifted = true; play.onLift(i); onSound('paper'); }
       } else if (back && !bird.landed) { bird.landed = true; onSound('rustle'); }
       if (tree) { tree.halo(i, at0.copy(spot).setZ(spot.z + (i ? .12 : .34)), Math.max(.4, scale.x * (i ? 1.7 : 2.5)) * bird.beam, bird.glow * (1 - .85 * uniforms.uPale.value), i ? bird.tone : GOLD); if (!(t > 0)) for (let j = 0; j < tree.TAIL; j += 1) tree.tail(i, j, spot, 0, bird.tone); }
-      if (starry) { night.halo(i, spot, Math.max(.35, scale.x * 5.2) * bird.beam, bird.glow * (1 - .85 * uniforms.uPale.value), bird.tone); if (!(t > 0)) for (let j = 0; j < night.TAIL; j += 1) night.tail(i, j, spot, 0, bird.tone); }
+      if (starry) { night.halo(i, at0.copy(spot).setZ(spot.z + .12), Math.max(.26, scale.x * 3.25) * bird.beam, bird.glow * (1 - .85 * uniforms.uPale.value), bird.tone); if (!(t > 0)) for (let j = 0; j < night.TAIL; j += 1) night.tail(i, j, spot, 0, bird.tone); }
       cranes.mesh.setMatrixAt(i, matrix.compose(spot, turn, scale)); cranes.pose.setXYZW(i, fold, wings, tip, show);
     });
     loose.forEach((one, k) => { const i = count + k, tone = new Color(one.paper); cranes.paint.setXYZW(i, tone.r ** 1.12, tone.g ** 1.12, tone.b ** 1.12, one.pattern ?? 0); turn.setFromEuler(new Euler(...one.turn)); cranes.mesh.setMatrixAt(i, matrix.compose(spot.set(...one.at), turn, scale.setScalar(one.size))); cranes.pose.setXYZW(i, one.fold, one.wings ?? .7, 0, 1); cranes.gloss.setX(i, one.gloss ?? 0); });
-    if (festive) cranes.gloss.needsUpdate = cranes.paint.needsUpdate = true; if (tree) { tree.glow(time, (1 - uniforms.uPale.value) * lerp(.62, .95, play ? 1 - smooth(christmas.rise, christmas.clear, s) : pull.now), vessel.rotation.z); tree.lights.done(); }
-    if (starry) { night.join(seats, set.lines ?? .8 * (play ? 1 - smooth(.1, POP, s) : (1 - pull.now * .7) * (tied < 3 ? smooth(.2, 1.8, tied) : 1))); night.lights.done(); }
+    if (festive) cranes.gloss.needsUpdate = cranes.paint.needsUpdate = true; if (tree) { tree.glow(time, (1 - uniforms.uPale.value) * lerp(.62, .95, play ? 1 - smooth(sequence.rise, sequence.clear, s) : pull.now), vessel.rotation.z); tree.lights.done(); }
+    if (starry) {
+      night.join(seats, set.lines ?? (play ? 1 : 1 - pull.now * .3), ages);
+      night.lights.done();
+    }
     cranes.mesh.instanceMatrix.needsUpdate = cranes.pose.needsUpdate = true;
     return landed;
   }
 
   /** 투명한 손잡이를 화면에 보이는 마개와 병 위에 맞춘다. */
   function hold() {
-    camera.updateMatrixWorld(); if (starry || festive) { const c = starry ? starAt(birds[0], trail) : trail.copy(birds[0].at), y = c.y + (starry ? aim.y : 0), r = Math.max(.36, 26 * unit() * (far - c.z) / (far - NEAR)); /* 작은 화면에서도 손가락으로 잡을 만큼 */ for (const [node, w, low, high, mid] of [[grips.cork, r, y - r, y + r, c.x], [grips.body, festive ? 1.2 : 1.7, starry ? aim.y - 1.6 : .1, starry ? aim.y + 1.5 : 2.9, 0]]) fitGrip(node, mid - w, mid + w, low, high, c.z); return; }
+    camera.updateMatrixWorld(); if (starry || festive) { if (!count) return; const c = starry ? starAt(birds[0], trail) : trail.copy(birds[0].at), y = c.y + (starry ? aim.y : 0), r = Math.max(.36, 26 * unit() * (far - c.z) / (far - NEAR)); /* 작은 화면에서도 손가락으로 잡을 만큼 */ for (const [node, w, low, high, mid] of [[grips.cork, r, y - r, y + r, c.x], [grips.body, festive ? 1.2 : 1.7, starry ? aim.y - 1.6 : .1, starry ? aim.y + 1.5 : 2.9, 0]]) fitGrip(node, mid - w, mid + w, low, high, c.z); return; }
     for (const [node, w, low, high] of posy ? [[grips.cork, .62, .62, 1.42], [grips.body, 1.12, 0, 2.95]] : [[grips.cork, .74, 2.5, 3.25], [grips.body, 1.02, 0, 2.5]]) {
       fitGrip(node, -w, w, low, high, 0);
     }
@@ -395,12 +449,12 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
   function stage(time, step = 0) {
     const s = play ? play.time : 0;
     pointer.sx += (pointer.x - pointer.sx) * .05; pointer.sy += (pointer.y - pointer.sy) * .05;
-    const rise = set.lift ?? (play ? swing(clamp(christmas ? (s - christmas.rise) / 2.02 : (s - POP - .35) / (starry ? 3.7 : 2.7))) : 0), calm = 1 - rise, near = play ? smooth(0, POP, s) * calm * .05 : pull.now * .05;
+    const rise = set.lift ?? (play ? swing(clamp(sequence ? (s - sequence.rise) / 2.02 : (s - POP - .35) / 2.7)) : 0), calm = 1 - rise, near = play ? smooth(0, POP, s) * calm * .05 : pull.now * .05;
     stageRise = rise;
     camera.position.set((Math.sin(time * .23) * .22 + pointer.sx * .55) * calm, lerp((set.eye ?? 2.35) + pointer.sy * .25, HEIGHT, rise), far * (1 - near)); aim.set(0, lerp(set.aim ?? (festive ? (camera.aspect <= 1.15 ? 1.76 : 1.64) : 1.5), HEIGHT, rise), 0); camera.lookAt(aim);
     // 닫힌 병은 글자를 피해 넓은 화면에서는 오른쪽, 세로 화면에서는 아래로 비켜 있다.
     const wide = camera.aspect > 1.15; camera.setViewOffset(width, height, wide ? -width * (set.side ?? .17) * calm : 0, -(wide ? .035 : place?.drop ?? .05) * height * calm, width, height);
-    uniforms.uTime.value = time; const clear = set.lift ?? (play ? clamp(christmas ? (s - christmas.clear) / 1.65 : starry ? (s - POP - 2.7) / 2.2 : (s - POP - 1.8) / 1.5) : 0); uniforms.uPale.value = smooth(0, .75, clear); uniforms.uGone.value = set.lift ? 0 : smooth(.45, 1, clear);
+    uniforms.uTime.value = time; const clear = set.lift ?? (play ? clamp(sequence ? (s - sequence.clear) / 1.65 : (s - POP - 1.8) / 1.5) : 0); uniforms.uPale.value = smooth(0, .75, clear); uniforms.uGone.value = set.lift ? 0 : smooth(.45, 1, clear);
     sun.position.set(-5.2, 7.5 + HEIGHT * rise, 4.6 + NEAR * rise); sun.target.position.set(0, lerp(1.2, HEIGHT, rise), NEAR * rise); veil.visible = clear > 0 && !set.lift; veil.material.opacity = (starry || festive ? .17 : .3) * smooth(.4, 1, clear);
     if (starry) { uniforms.uShoot.value = (time + 3) % 11; const view = (far + 5) * Math.tan(camera.fov * Math.PI / 360); if (wide) uniforms.uMoon.value.set(view * camera.aspect * .555, 1.5 + view * .5, 1); /* 세로 화면에서는 글자를 피해 하트 아래 왼쪽에 낮게 뜬다. */ else uniforms.uMoon.value.set(view * camera.aspect * -.72, 1.5 - .62 * (far + 5) / far, view * camera.aspect * .3); }
     // 밝은 글 화면 위로 나오면 그늘도 함께 밝아진다.
@@ -455,10 +509,10 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
     stop,
     /** pulled 이면 손으로 이미 뽑은 것이다. 바로 마개가 튀어 오른다. */
     open(steps, pulled = false) {
-      if (festive) resetTree();
+      if (sequence) resetSequence(pulled ? pull.now : 0);
       else [...birds].sort((a, b) => b.at.y - a.at.y).forEach((bird, order) => { fresh(bird).order = order; bird.final = count > 2 && order === count - 1; });
       tied = 9;
-      play = { time: pulled ? (festive ? .57 : POP) : 0, ready: false, gap: exitGap, ...steps };
+      play = { time: pulled ? (sequence ? .57 : POP) : 0, ready: false, gap: exitGap, ...steps };
     },
     /**
      * 펼치기를 되감는다: 화면의 글 종이가 위에서부터 하나씩 꽃으로 접혀 날아가 꽂히고, 포장지와 끈이 여며져 꽃다발이 된다.
@@ -466,9 +520,9 @@ export async function createJar(view, { notes, name, ribbon = '#ff8a8a', still =
      */
     gather(steps) {
       gathered = 9; popped = true; play = { time: 0, ready: false, back: true, gap: Math.min(.42, 4.8 / count), rate: 1.2, ...steps };
-      if (christmas) {
-        resetTree();
-        play.time = christmas.end;
+      if (sequence) {
+        resetSequence();
+        play.time = sequence.end;
         return;
       }
       const boxes = play.targets(), rank = birds.map((_, i) => i).sort((a, b) => (boxes[a].y - boxes[a].h / 2) - (boxes[b].y - boxes[b].h / 2) || boxes[a].x - boxes[b].x);

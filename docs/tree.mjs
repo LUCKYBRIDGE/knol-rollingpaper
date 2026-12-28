@@ -1,7 +1,7 @@
 // 크리스마스 트리. 전나무 가지·전구·화분·선물 상자와 눈 내리는 창을 모두 코드로 만든다(사진과 모델 파일이 없다).
 // 걸린 장식은 글마다 하나씩이고 crane.mjs 의 종이별·종이꽃·주름 종이공이다. 처음에는 반짝이는 진짜 장식처럼 보인다.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector2, Vector3 } from './vendor/three.mjs';
-import { NOISE, sparks } from './night.mjs';
+import { NOISE, sparks, letterTiming } from './night.mjs';
 
 const TAU = Math.PI * 2, Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 /** 바닥 0, 꼭대기 1 에서 나무의 높이와 폭. */
@@ -48,20 +48,7 @@ function twigShape() {
   const shape = new BufferGeometry(); shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('color', new BufferAttribute(new Float32Array(tint), 3)); shape.computeVertexNormals(); return shape;
 }
 
-// 모든 장식이 가지를 떠난 뒤에만 나무를 화면에서 내린다. 되감기에도 같은 시계를 쓴다.
-export function treeTiming(count) {
-  const gap = Math.min(.29, 1.85 / Math.max(1, count - 1));
-  const leave = order => .86 + order * gap;
-  const rise = leave(Math.max(0, count - 1)) + .58;
-  const clear = rise + .52, unfold = order => rise + .83 + order * gap * .72;
-  const progress = (seconds, order) => {
-    const age = seconds - leave(order), open = seconds - unfold(order);
-    if (age < .86) return .32 * age / .86;
-    if (open < 0) return .32 + .12 * (age - .86) / (unfold(order) - leave(order) - .86);
-    return .44 + .56 * open / 2.05;
-  };
-  return { leave, rise, clear, progress, end: unfold(Math.max(0, count - 1)) + 2.75 };
-}
+export const treeTiming = count => letterTiming(count, .86, .29, 1.85);
 
 /** 꼭대기 별도 한 장이다. 윗단부터 아래로 한 줄씩 넓혀 잎 앞에 단다. */
 export function hang(count, random) {

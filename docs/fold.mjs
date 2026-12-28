@@ -5,8 +5,9 @@ import { makeCranes } from './crane.mjs';
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, FOV = 28;
 /** from: 글 종이의 화면 자리, goal(): 병의 화면 자리. 둘 다 px. */
 export function foldAway(from, { paper, pattern, gift = 'crane' }, goal, onDone = () => {}) {
-  const view = document.createElement('canvas'); view.className = 'jar ready folding'; view.setAttribute('aria-hidden', 'true'); document.body.append(view);
+  const view = document.createElement('canvas'); view.className = 'jar ready folding'; view.setAttribute('aria-hidden', 'true');
   const star = gift === 'star' || gift === 'tree', lily = gift === 'flower' || star, TIME = lily ? 3.1 : 2.1, late = lily ? 1 : 0, width = innerWidth, height = innerHeight, renderer = new WebGLRenderer({ canvas: view, antialias: true, alpha: true }), scene = new Scene(), camera = new PerspectiveCamera(FOV, width / height, .1, 100), far = 5 / Math.tan(FOV * Math.PI / 360), unit = 10 / height;
+  document.body.append(view);
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(width, height, false); renderer.setClearAlpha(0); renderer.toneMapping = NeutralToneMapping; camera.position.z = far;
   const sun = new DirectionalLight('#fff0d6', 2.1); sun.position.set(-5, 7, 6); scene.add(sun, new HemisphereLight('#fff7ea', '#c9a37c', 2.1));
   const crane = makeCranes(1, gift === 'tree' ? 'ball' : gift), tone = new Color(paper); crane.mesh.castShadow = crane.mesh.receiveShadow = false; crane.paint.setXYZW(0, tone.r ** 1.12, tone.g ** 1.12, tone.b ** 1.12, pattern); scene.add(crane.mesh);

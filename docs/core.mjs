@@ -239,3 +239,27 @@ export const messageOf = error => MESSAGES[error?.code] ?? '하지 못했어요.
 export const replacedAt = (session, seen = 0) => session?.signedIn === false && Number.isSafeInteger(session.replacedAt) && session.replacedAt > seen ? session.replacedAt : 0;
 export const ELSEWHERE = '다른 기기에서 로그인해서 여기서는 로그아웃됐어요.';
 export const needsLogin = error => error?.code === 'SESSION_REQUIRED' || error?.code === 'PERSON_CHANGED';
+
+/** 명단의 배열 순서나 결번에 관계없이 자기 다음 번호부터 한 바퀴 돈다. */
+export function roundOrder(students, self) {
+  return students.filter(s => s.id !== self.id).sort((a, b) =>
+    Number(a.number <= self.number) - Number(b.number <= self.number) || a.number - b.number);
+}
+
+export function nextLetter(students, self) {
+  const order = roundOrder(students, self);
+  return order.find(s => !s.note) ?? order.find(s => s.note.status === 'returned');
+}
+
+/** 교사 전용. 비회원이 적은 이름을 학생 계정의 실적으로 합치지 않는다. */
+export function writingRecord(board, people, writer, notes) {
+  const sent = notes.filter(n => board.quickSize ? n.guest === writer.number + '번' : n.from === writer.id);
+  const rows = { approved: [], waiting: [], returned: [], missing: [] };
+  for (const person of people) {
+    if (person.id === writer.id) continue;
+    const statuses = sent.filter(n => n.to === person.id).map(n => n.status);
+    const state = ['approved', 'waiting', 'returned'].find(key => statuses.includes(key)) ?? 'missing';
+    rows[state].push(person);
+  }
+  return rows;
+}

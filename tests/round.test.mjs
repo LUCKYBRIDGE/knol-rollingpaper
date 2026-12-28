@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { nextLetter, roundOrder, writingRecord } from '../docs/core.mjs';
+
+const roster = Array.from({length:22}, (_,i) => ({id:'s'+(i+1),number:i+1}));
+test('22명 모두 다음 번호부터 한 바퀴, 어느 차례에 멈춰도 받는 사람이 겹치지 않는다', () => {
+  const rounds = roster.map(self => roundOrder([...roster].reverse(), self));
+  for (let k=0;k<21;k++) {
+    assert.equal(new Set(rounds.map(row=>row[k].id)).size,22);
+    rounds.forEach((row,i)=>assert.equal(row[k].number,(i+k+1)%22+1));
+  }
+  assert.equal(nextLetter([roster[0]],roster[0]),undefined);
+});
+test('결번과 이미 쓴 친구는 건너뛰고 돌려받은 글도 다시 쓴다', () => {
+  const list = [roster[0],roster[3],roster[5],roster[7]].map(s=>({...s}));
+  const self = list[1];
+  assert.equal(nextLetter(list,self).number,6);
+  list[2].note={status:'returned'};
+  list[3].note={status:'approved'};
+  assert.equal(nextLetter(list,self).number,1);
+  list[0].note={status:'waiting'};
+  assert.equal(nextLetter(list,self).number,6);
+  list[2].note.status='waiting';
+  assert.equal(nextLetter(list,self),undefined);
+});
+test('계정별 수신 번호는 교사와 비회원 글을 제외하고 간편 명단은 직접 고른 번호로 분리한다',()=>{
+  const people=roster.slice(0,4), notes=[
+    {from:'s1',to:'s2',status:'waiting'}, {from:null,guest:'1번',to:'s3',status:'approved'},
+    {from:null,to:'s3',status:'approved'}, {from:'s1',to:'s4',status:'returned'}];
+  assert.deepEqual(writingRecord({},people,people[0],notes),{approved:[],waiting:[people[1]],returned:[people[3]],missing:[people[2]]});
+  assert.deepEqual(writingRecord({quickSize:4},people,people[0],notes).approved,[people[2]]);
+});

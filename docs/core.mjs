@@ -223,7 +223,15 @@ export function pickFriend(students, random = Math.random) {
   const left = students.filter(student => !student.note);
   return left.length ? left[Math.floor(random() * left.length)] : null;
 }
+export function writingRules(board) {
+  const { mode, allowEdit, allowErase, showHints, showProgress } = lookOf(board);
+  const each = board.kind === 'each';
+  return { round: each && mode !== 'free', free: !each || mode !== 'round',
+    edit: allowEdit !== false, erase: allowErase !== false, hints: showHints !== false, progress: showProgress !== false };
+}
 const MESSAGES = {
+  WRITING_MODE: '쓰기 순서가 바뀌었어요. 글을 복사해 두고 활동을 다시 열어 주세요.',
+  EDIT_DISABLED: '선생님이 보낸 글 수정을 꺼 두셨어요.', ERASE_DISABLED: '선생님이 보낸 글 삭제를 꺼 두셨어요.',
   OFFLINE: '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', SERVER_BUSY: '지금 쓰는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.',
   RATE_LIMITED: '너무 빨리 여러 번 눌렀어요. 잠시 뒤 다시 눌러 주세요.', SESSION_REQUIRED: '로그인이 끝났어요. 다시 로그인하면 이어서 할 수 있어요.',
   PERSON_CHANGED: '다른 사람이 로그인했어요. 다시 로그인해 주세요.', BOARD_OPEN: '이미 공개되어 이제 쓰거나 고칠 수 없어요.',
@@ -239,3 +247,34 @@ export const messageOf = error => MESSAGES[error?.code] ?? '하지 못했어요.
 export const replacedAt = (session, seen = 0) => session?.signedIn === false && Number.isSafeInteger(session.replacedAt) && session.replacedAt > seen ? session.replacedAt : 0;
 export const ELSEWHERE = '다른 기기에서 로그인해서 여기서는 로그아웃됐어요.';
 export const needsLogin = error => error?.code === 'SESSION_REQUIRED' || error?.code === 'PERSON_CHANGED';
+
+/** 명단의 배열 순서나 결번에 관계없이 자기 다음 번호부터 한 바퀴 돈다. */
+export function roundOrder(students, self) {
+  return students.filter(s => s.id !== self.id).sort((a, b) =>
+    Number(a.number <= self.number) - Number(b.number <= self.number) || a.number - b.number);
+}
+
+export function nextLetter(students, self) {
+  const order = roundOrder(students, self);
+  return order.find(s => !s.note) ?? order.find(s => s.note.status === 'returned');
+}
+
+/** 교사 전용. 비회원이 적은 이름을 학생 계정의 실적으로 합치지 않는다. */
+export function writingRecord(board, people, writer, notes) {
+  const sent = notes.filter(n => board.quickSize ? n.guest === writer.number + '번' : n.from === writer.id);
+  const rows = { approved: [], waiting: [], returned: [], missing: [] };
+  for (const person of people) {
+    if (person.id === writer.id) continue;
+    const statuses = sent.filter(n => n.to === person.id).map(n => n.status);
+    const state = ['approved', 'waiting', 'returned'].find(key => statuses.includes(key)) ?? 'missing';
+    rows[state].push(person);
+  }
+  return rows;
+}
+
+/** 교사 검토 화면에서만 사용한다. 받는 사람 화면과 인쇄, 저장에는 board.named만 적용한다. */
+export function teacherWriter(note, names) {
+  if (note.guest) return note.guest + ' 씀 (비회원 · 직접 입력)';
+  if (note.from === null) return '선생님이 씀';
+  return (names.get(note.from) ?? '명단에 없는 학생') + ' 씀';
+}

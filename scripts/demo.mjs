@@ -37,10 +37,11 @@ const XMAS = '99999999-9999-4999-8999-999999999992', GIFT = 'aaaaaaaa-aaaa-4aaa-
 for (const [id, from, title] of [[XMAS, FLOWER, '메리 크리스마스, 우리 반'], [GIFT, BIRTHDAY, '메리 크리스마스']]) boards.set(id, { board: { ...boards.get(from).board, id, title, options: { gift: 'tree' } }, notes: id === XMAS ? boards.get(from).notes.map(n => ({ ...n, id: `x${n.id}` })) : [] });
 const EVE = '88888888-8888-4888-8888-888888888882'; boards.set(EVE, { board: { ...boards.get(BIRTHDAY).board, id: EVE, options: { gift: 'star' } }, notes: [] });
 boards.set(SKY, { board: { id: SKY, kind: 'class', title: '우리 반에게', guidance: '', open: true, opensAt: Date.now() - 1000, link: 'demo-link-demo-link-01', options: { gift: 'star', look: 'night' } }, notes: boards.get(TOGETHER).notes.map(n => ({ ...n, id: `k${n.id}`, status: 'approved' })) });
+for (const one of boards.values()) one.board.kind ??= 'each';
 for (const one of boards.values()) one.board.options = { ...LOOK, ...one.board.options };
 const day = (n, board) => (n.showDate ?? board.options.dates) ? { date: new Date(n.updatedAt + 9 * 36e5).toISOString().slice(0, 10) } : {};
-const receivers = board => board.kind === 'class' ? [CLASS] : board.kind === 'some' ? students.filter(s => board.targets.includes(s.id)) : students;
-const full = ({ board, notes, blocked = [] }, teaches) => teaches ? { teaches, stickers: true, board, students, recipients: receivers(board), blocked, notes }
+const receivers = board => board.quickSize ? Array.from({length:board.quickSize}, (_,i)=>({id:'seat:'+(i+1),number:i+1,name:''})) : board.kind === 'class' ? [CLASS] : board.kind === 'some' ? students.filter(s => board.targets.includes(s.id)) : students;
+const full = ({ board, notes, blocked = [] }, teaches) => teaches ? { teaches, stickers: true, board, students: board.quickSize ? receivers(board) : students, recipients: receivers(board), blocked, notes }
   : { teaches, stickers: true, board: { ...board, blocked: blocked.includes('s1') }, me: students[0], students: receivers(board).filter(s => s.id !== 's1').map(s => { const mine = notes.find(n => n.from === 's1' && n.to === s.id); return { ...s, note: mine ? { body: mine.body, color: mine.color, status: mine.status, stickers: mine.stickers } : null }; }), received: board.open ? notes.filter(n => (n.to === 's1' || n.to === 'class') && n.status === 'approved').map(n => ({ id: n.id, body: n.body, color: n.color, stickers: n.stickers, teacher: n.from === null, ...day(n, board) })) : [] };
 const row = ({ board, notes }, teaches) => teaches ? { ...board, notes: notes.length, waiting: notes.filter(n => n.status === 'waiting').length } : { ...board, written: notes.filter(n => n.from === 's1').length, returned: notes.filter(n => n.from === 's1' && n.status === 'returned').length };
 
@@ -104,13 +105,13 @@ function answer(path, body, role) {
     const one = linked(visit[1]); if (!one) return null;
     if (visit[2]) one.notes.push({ ...note(null, body.to, body.body, body.color, 'waiting'), guest: body.name, stickers: body.stickers ?? [] });
     const { board, notes } = one, { id, link: _, targets, ...open } = board;
-    return { stickers: true, board: open, students: receivers(board), received: board.open && board.kind === 'class' ? notes.filter(n => n.status === 'approved').map(n => ({ id: n.id, body: n.body, color: n.color, stickers: n.stickers, teacher: n.from === null && !n.guest })) : null };
+    return { stickers: true, board: open, students: board.open && board.kind !== 'class' ? [] : receivers(board), received: board.open && board.kind === 'class' ? notes.filter(n => n.status === 'approved').map(n => ({ id: n.id, body: n.body, color: n.color, stickers: n.stickers, teacher: n.from === null && !n.guest })) : null };
   }
   const teaches = role === 'teacher' || role === 'march';
   if (path === '/session') return role === 'replaced' ? { signedIn: false, replacedAt: 1 } : role === 'guest' ? { signedIn: false } : role === 'member' ? { signedIn: false, member: true, personId: 'demo-member', name: '하늘' } : { signedIn: true, role: teaches ? 'teacher' : 'student', personId: `demo-${role}`, ...(teaches ? { name: '하늘 선생님' } : { number: 1, name: '가온' }) };
-  if (path === '/boards' && body) { boards.set(body.id, { board: { id: body.id, title: body.title, guidance: body.guidance, open: false, opensAt: body.opensAt, kind: body.kind ?? 'each', targets: body.targets ?? [], auto: body.auto, named: body.named, link: body.guest ? 'demo-link-demo-link-00' : null, options: { ...LOOK, ...body.options } }, notes: [] }); return {}; }
-  if (path === '/boards') return { boards: [...boards.values()].reverse().map(one => ({ ...row(one, teaches), ...(teaches ? season(one.board, role) : {}) })), teaches, className: '5학년 1반', ...(teaches ? { students } : {}) };
-  const [, , id, action] = path.split('/'), one = boards.get(id); if (!one) return null;
+  if (path === '/boards' && body) { boards.set(body.id, { board: { id: body.id, quickSize: body.quickSize, title: body.title, guidance: body.guidance, open: false, opensAt: body.opensAt, kind: body.kind ?? 'each', targets: body.targets ?? [], auto: body.auto, named: body.named, link: body.guest ? body.id.replaceAll('-', '').slice(0,22) : null, options: { ...LOOK, ...body.options } }, notes: [] }); return {}; }
+  if (path === '/boards') return { boards: [...boards.values()].filter(one => teaches || !one.board.quickSize).reverse().map(one => ({ ...row(one, teaches), ...(teaches ? season(one.board, role) : {}) })), teaches, className: '5학년 1반', ...(teaches ? { students } : {}) };
+  const [, , id, action] = path.split('/'), one = boards.get(id); if (!one || (!teaches && one.board.quickSize)) return null;
   if (action === 'update') { const { guest, options, ...rest } = body; Object.assign(one.board.options, options); Object.assign(one.board, rest, { open: false }); if (guest !== undefined) one.board.link = guest ? one.board.link ?? 'demo-link-demo-link-00' : null; }
   if (action === 'lock') one.board.locked = body.locked;
   if (action === 'keep') Object.assign(one.board, { expiresAt: APRIL + (body.keep ? 366 * DAY : 0), keep: { can: !body.keep, undo: body.keep } });

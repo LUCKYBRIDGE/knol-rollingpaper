@@ -5,7 +5,7 @@ import { PAPERS, PATTERN, TALES, button, calm, dress, gift, h, letters, main, pa
 import { openLogin } from './knol-login.mjs';
 import { makeFamily, place } from './family.mjs';
 import { cardOf, loadKakao, pictureOf, sendCard } from './kakao.mjs';
-import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, nextLetter, authoredNotes, writingRecord, writingRules, teacherWriter, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
+import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, nextLetter, authoredNotes, writingRecord, writingRules, teacherWriter, accountWriter, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
 
 const notice = document.getElementById('notice'), account = document.getElementById('account');
 let me = null, member = null, shown = null, turn = 0;
@@ -355,7 +355,19 @@ function teacherBoard(data) {
     for (const part of batches(list)) skipped += (await change(id, '/review', { status, notes: part.map(({ id, revision }) => ({ id, revision })) })).skipped;
     say(skipped ? `그 사이 학생이 고친 글 ${skipped}개는 그대로 두었어요. 다시 읽어 주세요.` : status === 'approved' ? '확인했어요.' : '학생에게 돌려보냈어요.');
   };
-  const card = note => h('article', { className: 'review' }, paper(note), h('footer', {}, flagged.has(note) && h('p', { className: 'flags' }, flagged.get(note).map(key => h('span', { className: key }, FLAGS[key]))), h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, look.writers && h('strong', {}, ' · ' + teacherWriter(note, nameOf)), note.updatedAt && ` · ${dayText(dayOf(note.updatedAt))}`, look.tab !== 'check' && ` · ${note.status === 'approved' ? '확인 완료' : note.status === 'returned' ? '돌려보냄' : '확인 대기'}`),
+  const stateOf = note => note.status === 'approved' ? '확인 완료' : note.status === 'returned' ? '돌려보냄' : '확인 대기';
+  function byline(note) {
+    if (!look.writers) return null;
+    const from = accountWriter(note, nameOf);
+    const name = from ? nameOf.get(from) : note.guest || teacherWriter(note, nameOf);
+    const source = from ? '학생 계정' : note.guest ? '링크 · 직접 입력' : '';
+    const content = [h('span', {}, '쓴 사람'), h('strong', {}, name), source && h('small', {}, source)];
+    if (!from || shared || look.sent) return h('div', { className: 'author-line' }, content);
+    return h('button', { type: 'button', className: 'author-line', 'aria-label': name + ' 쓴 편지 모아 보기',
+      onclick: () => { look.student = from; look.tab = 'people'; look.sent = true; redraw(); main.querySelector('.student-picker')?.focus(); } },
+      content, h('span', { 'aria-hidden': 'true' }, '›'));
+  }
+  const card = note => h('article', { className: 'review' }, byline(note), paper(note), h('footer', {}, flagged.has(note) && h('p', { className: 'flags' }, flagged.get(note).map(key => h('span', { className: key }, FLAGS[key]))), h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, note.updatedAt && ` · ${dayText(dayOf(note.updatedAt))}`, look.tab !== 'check' && ` · ${stateOf(note)}`),
     board.options && h('label', { className: 'check date' }, h('input', { type: 'checkbox', checked: note.showDate ?? board.options.dates, onchange: async event => { const box = event.target, on = box.checked, back = holdPlace(box); box.disabled = true; try { await change(id, '/date', { note: note.id, shown: on === board.options.dates ? null : on }); say(on ? '이 글의 쓴 날짜를 보여 줘요.' : '이 글의 쓴 날짜를 숨겨요.'); } catch (problem) { box.checked = !on; box.disabled = false; say(messageOf(problem)); } back(); } }), '날짜 보이기'),
     (note.from !== null || note.guest) && h('div', { className: 'actions' }, note.status !== 'returned' && act(board.open ? '숨기기' : '돌려보내기', () => review('returned', [note]), 'plain'), note.status !== 'approved' && act('확인', () => review('approved', [note]), 'soft'))));
   const tab = (key, text) => h('button', { type: 'button', className: 'tab', 'aria-pressed': String(look.tab === key), onclick: () => { look.tab = key; look.student = null; look.sent = false; redraw(); main.querySelector('.tab[aria-pressed=true]').focus({ preventScroll: true }); } }, text);
@@ -426,8 +438,8 @@ function teacherBoard(data) {
         canReceive && switchView('받은 편지 ' + got.length, false), look.writers && switchView('쓴 편지 ' + sentByStudent.length, true)),
       outgoing && h('p', { className: 'small' }, board.quickSize ? '이 번호를 직접 선택해 쓴 글이에요. 본인 인증은 하지 않았어요.' : '이 학생 계정으로 쓴 편지예요. 비회원 글은 포함하지 않아요.'),
       !outgoing && canReceive && h('div', { className: 'actions' },
-        !shared && !ready.length && h('p', { className: 'small' }, '확인한 편지가 있으면 학생이 보는 모습으로 열어 볼 수 있어요.'),
-        ready.length > 0 && button(shared ? taleOf(board).preview : '받은 롤링페이퍼 열어 보기', () => preview(chosen, ready), 'soft'),
+        got.length > 0 && button('교사용 전체 편지 보기', () => teacherSheet(chosen, got), 'soft'),
+        ready.length > 0 && button('학생 화면 미리 보기', () => preview(chosen, ready)),
         ready.length > 0 && button('이 종이 파일 저장', () => archive.download(board, [{ who: label(chosen), notes: asReceived(chosen, ready) }], 'class')), ready.length > 0 && button('저장하고 보내기', () => save({ board, who: label(chosen), received: asReceived(chosen, ready) })), button('이 종이 인쇄', () => printPapers(data, [chosen])), !board.quickSize && button(own ? '내 글 고치기' : '선생님도 쓰기', () => write(id, chosen, own ?? null, true), 'primary')),
       selected.length ? h('div', { className: 'notes' }, selected.map(card))
         : h('p', { className: 'tip' }, outgoing ? '아직 쓴 편지가 없어요.' : canReceive ? '아직 받은 편지가 없어요.' : '이 학생은 받는 명단에 없어요.')];
@@ -440,6 +452,18 @@ function teacherBoard(data) {
     body = [look.writers && writersOnly.length > 0 && h('section', {}, h('h2', {}, '편지만 쓰는 학생'), h('ul', { className: 'people' }, writersOnly.map(person))),
       care.length > 0 && h('section', { className: 'care' }, h('h2', {}, `글이 적은 학생 ${care.length}명`), h('p', { className: 'small' }, `받은 글이 ${FEW}개보다 적어요. 이 안내는 선생님에게만 보여요.`), h('ul', { className: 'people' }, care.map(person))),
       rest.length > 0 && h('section', {}, care.length > 0 && h('h2', {}, '다른 학생'), h('ul', { className: 'people' }, rest.map(person)))];
+  }
+  // 교사가 펼쳐 보는 원본과 학생에게 전달하는 내용은 별개다. 인쇄와 내보내기에는 이 화면을 쓰지 않는다.
+  function teacherSheet(student, list) {
+    const display = () => show(button('← 학생별로 돌아가기', redraw, 'leave'),
+      h('div', { className: 'head' }, h('div', {}, h('b', { className: 'badge' }, '교사용 · 전체 편지'), h('h1', {}, board.title)),
+        h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: look.writers,
+          onchange: e => { look.writers = e.target.checked; display(); main.querySelector('.head input')?.focus({ preventScroll: true }); } }),
+          '교사 화면에 쓴 사람 표시')),
+      h('p', { className: 'tip' }, '확인 대기와 돌려보낸 글까지 보여요. 학생에게는 확인 완료된 편지만 전달돼요.'),
+      letters(label(student), asGiven(list, board), false, board, note =>
+        h('div', { className: 'teacher-sign' }, byline(note), h('span', { className: 'small' }, stateOf(note)))));
+    display(); scrollTo(0, 0);
   }
   /** 받는 학생에게 주는 것만 남긴다. 쓴 사람은 이름을 공개할 때만 들어간다. */
   function asReceived(student, list) { return asGiven(list, board).map(note => ({ id: note.id, body: note.body, color: note.color, stickers: note.stickers, date: note.date, teacher: note.from === null && !note.guest, by: board.named ? note.guest ?? nameOf.get(note.from) : null })); }

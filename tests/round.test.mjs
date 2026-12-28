@@ -48,3 +48,18 @@ test('교사 검토에서 익명 편지도 계정과 비회원, 선생님을 구
   assert.equal(teacherWriter({from:null,guest:'4번'},names),'4번 씀 (비회원 · 직접 입력)');
   assert.equal(teacherWriter({from:null},names),'선생님이 씀');
 });
+
+test('기존 익명·확인 대기·돌려보낸 글도 계정 ID로만 작성자를 찾고 링크의 동명 입력은 합치지 않는다', async () => {
+  const {accountWriter,asGiven}=await import('../docs/core.mjs');
+  const names=new Map([['s4','4번 라온']]);
+  const old=['approved','waiting','returned'].map((status,i)=>({id:String(i),from:'s4',status,body:'편지'}));
+  const sheet=asGiven(old,{named:false});
+  assert.equal(sheet.length,3);
+  for(const note of sheet) {
+    assert.equal(accountWriter(note,names),'s4');
+    assert.equal(note.by,undefined);
+  }
+  assert.equal(accountWriter({from:null,guest:'4번 라온'},names),null);
+  assert.equal(accountWriter({from:'unknown'},names),null);
+  assert.equal(accountWriter({from:null},names),null);
+});

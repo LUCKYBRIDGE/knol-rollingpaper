@@ -186,6 +186,13 @@ details summary{align-content:center;min-height:44px;cursor:pointer;font-weight:
 
 @media(max-width:860px){.hero{background-image:linear-gradient(#ece1ce 43%,#ece1ce00 56%),url(art/hero.webp);background-position:0 0,80.5% 100%;background-size:100% 100%,auto 58%;background-repeat:no-repeat;background-color:#e6dac5;align-items:start;min-height:760px;border-radius:var(--r-l);padding-bottom:400px}.pitch{max-width:none;padding:32px 0 0}}
 
+/* 학생에게 전달되는 편지 데이터에는 교사용 작성자 줄을 넣지 않는다. */
+.author-line{box-sizing:border-box;width:100%;display:flex;align-items:center;gap:var(--g1) var(--g2);flex-wrap:wrap;min-height:46px;padding:var(--g2) var(--g4);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;text-align:left;border:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.author-line strong{font-size:16px}.author-line small{font-size:12px;color:var(--ink-2);background:var(--cream);border-radius:var(--r-pill);padding:2px 8px}
+button.author-line{cursor:pointer}button.author-line:hover{background:var(--hint)}button.author-line:focus-visible{outline-offset:-3px}
+.author-line span[aria-hidden]{margin-left:auto;font-size:20px;line-height:1}
+.teacher-sign{margin-top:var(--g3)}.teacher-sign .author-line{padding:4px 0;background:none;border:0;border-top:1px solid #0002}
+
 /* 인쇄 */
 #print{display:none}
 @media print{@page{size:A4;margin:12mm}body::before{display:none}body{background:#fff}body:has(#print)>:not(#print){display:none!important}#print{display:block;padding:0 1mm}#print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -219,3 +226,5 @@ details summary{align-content:center;min-height:44px;cursor:pointer;font-weight:
 .read-ticket{overflow:hidden}
 .ticket-dialog details:not([open]) .ticket-preview{display:none}
 .ticket-dialog summary{overflow-wrap:anywhere}
+
+@media print{.author-line,.teacher-sign{display:none!important}body:has(.teacher-sign):not(:has(#print)) main{display:none!important}}

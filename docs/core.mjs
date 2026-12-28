@@ -286,3 +286,8 @@ export function teacherWriter(note, names) {
   if (note.from === null) return '선생님이 씀';
   return (names.get(note.from) ?? '명단에 없는 학생') + ' 씀';
 }
+
+// 기존 편지의 from만 학급 계정과 연결한다. 직접 적은 번호로 작성자를 추측하지 않는다.
+export function accountWriter(note, names) {
+  return !note.guest && note.from && names.has(note.from) ? note.from : null;
+}

@@ -56,6 +56,14 @@ function ask(title, text, yes, work, extra = null) {
 }
 
 // ── 시작과 이동 ─────────────────────────────
+function applySession(session) {
+  me = session.signedIn ? session : null;
+  member = !me && session.member === true && session.personId ? session : null;
+  setPerson((me ?? member)?.personId ?? '');
+  account.hidden = !me && !member;
+  account.textContent = me ? (me.role === 'student' ? label(me) : me.name || '선생님') : member ? member.name || '내 계정' : '';
+  account.setAttribute('aria-label', `${account.textContent} 계정`);
+}
 async function start() {
   if (location.hash.startsWith('#/r/')) return scanCard();
   if (guestToken()) return visit();
@@ -64,12 +72,7 @@ async function start() {
   try {
     const session = await call('/session');
     if (mine !== turn) return;
-    me = session.signedIn ? session : null;
-    member = !me && session.member === true && session.personId ? session : null;
-    setPerson((me ?? member)?.personId ?? '');
-    account.hidden = !me && !member;
-    account.textContent = me ? (me.role === 'student' ? label(me) : me.name || '선생님') : member ? member.name || '내 계정' : '';
-    account.setAttribute('aria-label', `${account.textContent} 계정`);
+    applySession(session);
     if (place()?.kind === 'own' && (me ?? member)) return family.open();
     if (member || (me?.role === 'teacher' && me.className === null)) return family.home();
     if (!me) return welcome(session.member === true, elsewhere(session));
@@ -149,11 +152,41 @@ function privateLetters({ board, seat, received }) {
   if (received.length) scene(false); else page(false);
 }
 
-/** 로그인 없이 링크로 들어온 사람. 이번에 보낸 글만 이 화면에서 기억한다. */
+// 공통 링크도 세션을 먼저 확인한다. 계정 변경이나 통신 실패 때 비회원 화면으로 자동 전환하지 않는다.
 let sent = new Map(), sentFor = '', visitor = '', guestSelf = null, roundId = null;
+function resetVisit(token) {
+  sent.clear(); sentFor = token; visitor = ''; guestSelf = null; roundId = null;
+}
 async function visit() {
-  const mine = ++turn, token = guestToken(); if (sentFor !== token) { sent = new Map(); sentFor = token; visitor = ''; guestSelf = null; roundId = null; }
-  try { const data = await call(`/guest/${token}`); if (mine === turn) guestBoard(data); } catch (error) { if (mine === turn) broken(error, visit); }
+  const mine = ++turn, token = guestToken();
+  if (sentFor !== token) {
+    resetVisit(token); setShown(null); account.hidden = true;
+    show(h('p', { className: 'loading' }, '로그인 상태를 확인하고 있어요.'));
+  }
+  try {
+    const session = await call('/session');
+    if (mine !== turn || guestToken() !== token) return;
+    const student = session.signedIn && session.role === 'student';
+    const before = me?.personId ?? member?.personId;
+    if (before !== session.personId) {
+      resetVisit(token); setShown(null);
+      show(h('p', { className: 'loading' }, '학급을 확인하고 있어요.'));
+    }
+    applySession(session);
+    const data = await call('/guest/' + token + (student ? '/student' : ''));
+    if (mine !== turn || guestToken() !== token) return;
+    if (!student || !data.me) return guestBoard(data);
+    const entering = shown?.board?.id !== data.board.id || before !== me.personId;
+    resetVisit(token);
+    if (!data.linkedStudent) history.replaceState(null, '', '#/b/' + data.board.id);
+    drawBoard(data);
+    if (entering && !data.teaches && data.board.kind === 'each') startRound();
+  } catch (error) {
+    if (mine !== turn || guestToken() !== token) return;
+    if (!needsLogin(error)) return broken(error, visit);
+    setShown(null); account.hidden = true;
+    show(h('section', { className: 'blank' }, h('p', {}, messageOf(error)), button('로그인 상태 다시 확인', visit, 'primary')));
+  }
 }
 /** 반 전체가 하나인 종이는 공개되면 로그인 없이 온 사람도 같은 연출로 열어 본다. 한 사람에게 온 글은 링크로 볼 수 없다. */
 function guestBoard(data, unroll = false) {
@@ -163,7 +196,12 @@ function guestBoard(data, unroll = false) {
   if (has && !opened(token)) return scene();
   const closed = board.open ? (board.cardsReady ? '글쓰기가 끝났어요. 선생님께 받은 카드로 내 편지를 열어 보세요.' : '글쓰기가 끝났어요. 함께해 주셔서 고마워요.') : board.locked ? '지금은 쓰기를 잠시 멈췄어요. 조금 뒤에 다시 들어와 주세요.' : '';
   show(h('div', { className: 'head with-pic' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance), has && h('div', { className: 'actions' }, button(taleOf(board).again, () => scene(true)))), artOf(lookOf(board).gift, board.open ? 'sealed' : 'open', ribbonOf(sentFor), 'jarpic')),
-    h('p', { className: 'tip' }, closed || h('b', {}, board.named ? '적은 이름이 받는 사람에게 보여요.' : '적은 이름은 선생님만 볼 수 있어요.'), !closed && ' 보낸 글은 고칠 수 없고, 선생님이 확인한 뒤 전해져요.'),
+    h('p', { className: 'tip' }, closed || h('b', {}, board.named ? '적은 이름이나 번호가 받는 사람에게 보여요.' : '적은 이름이나 번호는 선생님만 볼 수 있어요.'), !closed && ' 보낸 글은 고칠 수 없고, 선생님이 확인한 뒤 전해져요.'),
+    !closed && me?.role === 'student' && h('p', { className: 'tip' }, '다른 학급의 활동이에요. 아래에서 작성하면 로그인한 학생 계정과 연결되지 않고 직접 입력한 정보로 전송돼요.'),
+    !closed && h('div', { className: 'actions start' },
+      button(me || member ? '학생 계정으로 바꾸기' : '학생 계정으로 로그인', () => login(() => {
+        if (guestToken() === token) void visit();
+      }), 'plain')),
     board.open && board.cardsReady && pinEntry(board, token),
     !closed && board.kind === 'each' && students.length > 0 && guestRound(data, students),
     !closed && writingRules(board).free && (!board.quickSize || guestSelf) && h('ul', { className: 'friends' }, students.map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', disabled: !!student.note, onclick: () => write(null, student, null, false) }, h('strong', {}, label(student)), student.note && h('span', { className: 'peek' }, student.note.body), h('span', { className: 'state' }, student.note ? '보냈어요' : '글 쓰기'))))),
@@ -206,6 +244,13 @@ function drawBoard(data) { setShown(data); if (data.teaches) teacherBoard(data);
 /** 바뀐 결과를 받아 그린다. 그 사이 다른 화면으로 갔으면 그리지 않는다. */
 async function change(id, action, body, to) {
   if (shown?.family) return family.change(shown.token, to.slot, action, body);
+  if (shown?.linkedStudent) {
+    const token = guestToken(), source = shown;
+    if (!token || sentFor !== token) throw Object.assign(new Error(), { code: 'LINK_CLOSED' });
+    const data = await call('/guest/' + token + '/student' + action, body);
+    if (guestToken() === token && shown === source) { turn += 1; drawBoard(data); }
+    return data;
+  }
   if (shown?.guest) {
     const token = sentFor, data = await call(`/guest/${token}${action}`, body);
     if (guestToken() !== token || sentFor !== token) return data;
@@ -274,7 +319,7 @@ function settings(board, kin = null) {
   const toggle = (name, text, on, off = false) => { const input = h('input', { type: 'checkbox', role: 'switch', checked: on, disabled: off }); return { input, row: h('label', {}, h('b', {}, name), input, h('span', { className: 'small' }, text)) }; };
   const auto = toggle('자동 승인', '학생이 쓴 글을 바로 통과시켜요. 거친 말이 보이는 글과 로그인 없이 쓴 글은 그래도 선생님이 확인해요.', board?.auto === true);
   const named = toggle('받는 학생에게 쓴 사람 이름 보여 주기', begun && !board.named ? '이름을 숨긴다고 알고 쓴 글이 있어 이제 켤 수 없어요.' : '끄면 친구에게는 익명이에요. 선생님은 언제나 볼 수 있어요. 켜면 쓰기 전에 학생에게 알려요.', board?.named === true, begun && !board.named);
-  const guest = toggle('로그인 없이도 쓰기', '링크를 아는 사람은 누구나 쓸 수 있고, 받는 학생의 번호와 이름을 볼 수 있어요. 반 전체가 하나인 종이는 공개되면 읽을 수도 있어요. 끄면 링크가 바로 닫혀요.', !!board?.link);
+  const guest = toggle('로그인 없이도 쓰기', '같은 반 학생은 로그인한 계정으로 써요. 링크가 있으면 비회원도 쓰고 받는 학생의 번호와 이름을 볼 수 있어요. 반 전체가 하나인 종이는 공개되면 읽을 수도 있어요. 끄면 링크가 바로 닫혀요.', !!board?.link);
   const style = lookOf(board ?? (kin && { options: FAMILY_LOOK })), gifts = giftPicker(style.gift), dates = toggle('쓴 날짜 보여 주기', '날짜만 보이고 시각은 보이지 않아요. 글마다 따로 바꿀 수도 있어요.', style.dates), decorate = toggle('스티커 쓰기', '끄면 글만 쓸 수 있어요.', style.decorate);
   const select = (id, name, list, value) => { const box = h('select', { id }, list.map(([key, text]) => h('option', { value: key, selected: key === value }, text))); return { box, row: h('div', {}, h('label', { htmlFor: id }, name), box) }; };
   const order = select('f-order', '글을 놓는 차례', Object.entries(ORDERS), style.order), length = select('f-length', '한 글의 길이', LENGTHS.map(size => [size, `${size}자까지`]), style.length);
@@ -293,13 +338,12 @@ function settings(board, kin = null) {
   const size = h('input', { id: 'f-size', type: 'number', min: 2, max: 40, required: true, value: 22 });
   const simple = () => !!board?.quickSize || (choose && kind === 'each' && useNumbers.checked);
   const countRow = h('div', {}, h('label', { htmlFor: 'f-size' }, '학생 수 (2~40명)'), size,
-    h('p', { className: 'small' }, '1번부터 차례로 만들어요. 공통 링크에서 자기 번호를 고르고, 공개 후 개인 열람 카드로 내 편지를 열어요. 학생 계정은 만들지 않아요.'));
+    h('p', { className: 'small' }, '1번부터 차례로 만들어요. 같은 반 학생은 로그인한 번호로, 비회원은 직접 고른 번호로 써요. 읽을 때는 개인 열람 카드가 필요해요.'));
   const numbers = h('div', {}, h('label', { className: 'check' }, useNumbers, '간편 모드 · 학생 계정 없이 번호로 쓰기'), countRow);
   const openLabel = h('label', { htmlFor: 'f-open' });
   const openHelp = h('p', { className: 'small' }, '정하면 그때까지 가족에게 글이 보이지 않고, 그날 연출과 함께 열려요. 비워 두면 쓰는 대로 모두에게 보여요.');
   function updateMode() {
     mode.row.hidden = (board?.kind ?? kind) !== 'each';
-    edit.row.hidden = erase.row.hidden = simple();
     numbers.hidden = kind !== 'each';
     size.disabled = countRow.hidden = !simple() || !!board;
     auto.row.hidden = simple();
@@ -359,7 +403,7 @@ function teacherBoard(data) {
   function byline(note) {
     if (!look.writers) return null;
     const from = accountWriter(note, nameOf);
-    const name = from ? nameOf.get(from) : note.guest || teacherWriter(note, nameOf);
+    const name = from ? [nameOf.get(from), note.writerName].filter(Boolean).join(' ') : note.guest || teacherWriter(note, nameOf);
     const source = from ? '학생 계정' : note.guest ? '링크 · 직접 입력' : '';
     const content = [h('span', {}, '쓴 사람'), h('strong', {}, name), source && h('small', {}, source)];
     if (!from || shared || look.sent) return h('div', { className: 'author-line' }, content);
@@ -375,7 +419,7 @@ function teacherBoard(data) {
   const chosen = look.tab !== 'progress' && counts.find(student => student.id === (shared ? 'class' : look.student));
   const odd = waiting.filter(note => flagged.has(note)), fine = waiting.filter(note => !flagged.has(note)), care = shared ? [] : needCare(given, students.length), silent = writing.filter(student => !student.written);
   const invite = link => { const url = `${location.origin}${location.pathname}#/g/${link}`, box = h('input', { readOnly: true, value: url, 'aria-label': '초대 링크', onfocus: event => event.target.select() });
-    return h('section', { className: 'panel' }, h('h2', {}, board.quickSize ? '간편 모드 참여 링크' : '로그인 없이 쓰는 링크'), h('p', { className: 'small' }, board.quickSize && board.open ? '먼저 개인 열람 카드를 나눠 주세요. 공통 링크에서는 내 번호와 열람번호로, 개인 QR로는 바로 열어요.' : '이 링크로 쓴 글은 언제나 선생님 확인을 거쳐요. 닫으려면 설정에서 꺼 주세요.'), h('div', { className: 'share' }, box, button('복사', async () => { try { await navigator.clipboard.writeText(url); say('링크를 복사했어요.'); } catch { box.select(); say('링크를 골라 두었어요. 복사해 주세요.'); } }))); };
+    return h('section', { className: 'panel' }, h('h2', {}, board.quickSize ? '간편 모드 참여 링크' : '로그인 없이 쓰는 링크'), h('p', { className: 'small' }, board.quickSize && board.open ? '먼저 개인 열람 카드를 나눠 주세요. 공통 링크에서는 내 번호와 열람번호로, 개인 QR로는 바로 열어요.' : '같은 반 학생이 로그인하면 학생 계정으로 연결돼요. 로그인 없이 쓴 글은 항상 선생님 확인을 거쳐요.'), h('div', { className: 'share' }, box, button('복사', async () => { try { await navigator.clipboard.writeText(url); say('링크를 복사했어요.'); } catch { box.select(); say('링크를 골라 두었어요. 복사해 주세요.'); } }))); };
   const go = (tab, student = null) => { Object.assign(look, { tab, student, sent: false }); redraw(); scrollTo(0, 0); };
   let body;
   if (look.tab === 'progress' && !look.writers) {
@@ -397,12 +441,12 @@ function teacherBoard(data) {
     }
     showWriter();
     body = [h('section', { className: 'panel' }, h('h2', {}, '누구에게 썼나요?'),
-      h('p', { className: 'small' }, board.quickSize ? '학생이 직접 고른 번호 기준이에요. 실제 작성자를 인증한 기록은 아니에요.' : '학생 계정으로 작성한 글만 보여요. 로그인 없이 보낸 글은 포함하지 않아요.'),
+      h('p', { className: 'small' }, board.quickSize ? '학생 계정으로 쓴 글과 직접 고른 번호로 쓴 글을 함께 집계해요. 쓴 편지에서 구분할 수 있어요.' : '학생 계정으로 작성한 글만 보여요. 로그인 없이 보낸 글은 포함하지 않아요.'),
       choose, details)];
   } else if (look.tab === 'now') {
     const next = board.open ? ['공개했어요', board.quickSize ? '개인 열람 카드를 나눠 주면 학생이 자기 편지를 열 수 있어요.' : `${taleOf(board).each} 인쇄해 두면 오래 간직할 수 있어요.`, board.quickSize ? null : button('모두 인쇄', () => printPapers(data, people), 'primary')]
       : waiting.length ? [`읽을 글이 ${waiting.length}개 있어요`, odd.length ? `그중 ${odd.length}개는 먼저 살펴보면 좋아요.` : '읽고 확인한 글만 학생에게 전해져요.', button('글 읽으러 가기', () => go('check'), 'primary')]
-      : board.quickSize ? ['간편 모드 · ' + board.quickSize + '명', '공통 링크를 학급에만 공유하세요. 학생이 고른 번호는 본인 확인용이 아니에요. 공개 전에 열람 카드를 인쇄해 두세요.', null]
+      : board.quickSize ? ['간편 모드 · ' + board.quickSize + '명', '공통 링크를 학급에만 공유하세요. 같은 반 학생은 로그인한 계정으로, 비회원은 직접 고른 번호로 써요. 공개 전에 열람 카드를 인쇄해 두세요.', null]
       : !notes.length ? ['학생이 쓰기를 기다리고 있어요', '학생이 놀퀴즈 아이디로 로그인하면 바로 쓸 수 있어요. 아래 수업 안내를 참고해 주세요.', null]
       : care.length ? [`글이 적은 학생이 ${care.length}명 있어요`, '공개하기 전에 선생님이 한마디 써 주거나, 친구들에게 써 달라고 말해 주세요.', button('학생별로 보기', () => go('people'), 'primary')]
       : ['공개할 준비가 됐어요', '모두가 글을 받았고 확인도 마쳤어요.', null];
@@ -436,7 +480,7 @@ function teacherBoard(data) {
       h('div', { className: 'actions' }, !shared && button('학생 목록', () => go('people')), !board.quickSize && data.stickers && !shared && students.some(one => one.id === chosen.id) && !board.open && act(data.blocked?.includes(chosen.id) ? '쓰기 제한 풀기' : '쓰기 제한', async () => { const on = !data.blocked?.includes(chosen.id); await change(id, '/block', { to: chosen.id, blocked: on }); say(on ? `${label(chosen)}의 쓰기를 제한했어요.` : '다시 쓸 수 있어요.'); }))),
       !shared && h('div', { className: 'tabs', role: 'group', 'aria-label': '학생별 편지' },
         canReceive && switchView('받은 편지 ' + got.length, false), look.writers && switchView('쓴 편지 ' + sentByStudent.length, true)),
-      outgoing && h('p', { className: 'small' }, board.quickSize ? '이 번호를 직접 선택해 쓴 글이에요. 본인 인증은 하지 않았어요.' : '이 학생 계정으로 쓴 편지예요. 비회원 글은 포함하지 않아요.'),
+      outgoing && h('p', { className: 'small' }, board.quickSize ? '각 편지에 학생 계정과 직접 입력을 구분해 표시해요. 직접 입력한 번호는 본인 인증을 거치지 않았어요.' : '이 학생 계정으로 쓴 편지예요. 비회원 글은 포함하지 않아요.'),
       !outgoing && canReceive && h('div', { className: 'actions' },
         got.length > 0 && button('교사용 전체 편지 보기', () => teacherSheet(chosen, got), 'soft'),
         ready.length > 0 && button('학생 화면 미리 보기', () => preview(chosen, ready)),
@@ -524,7 +568,7 @@ function studentBoard({ board, me: self, students, received }, unroll = false) {
   const closed = board.locked ? '선생님이 쓰기를 잠시 멈췄어요. 다시 열리면 이어서 쓸 수 있어요.' : board.blocked ? '지금은 글을 쓸 수 없어요. 선생님께 여쭤보세요.' : '';
   const returned = mine.filter(student => student.note.status === 'returned').length;
   show(back(), h('div', { className: 'head with-pic' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance)), artOf(lookOf(board).gift, 'open', ribbonOf(board.id), 'jarpic')),
-    h('p', { className: 'tip' }, h('b', {}, board.named ? '이 롤링페이퍼는 친구에게 내 이름이 보여요.' : '친구에게는 누가 썼는지 보이지 않아요.'), board.named ? '' : ' 담임 선생님은 누가 썼는지 볼 수 있어요.', lookOf(board).dates && ' 쓴 날짜도 함께 보여요.', taleOf(board).tip),
+    h('p', { className: 'tip' }, h('b', {}, board.named ? (board.quickSize ? '친구에게 내 번호가 보여요.' : '이 롤링페이퍼는 친구에게 내 이름이 보여요.') : '친구에게는 누가 썼는지 보이지 않아요.'), board.named ? '' : ' 담임 선생님은 누가 썼는지 볼 수 있어요.', lookOf(board).dates && ' 쓴 날짜도 함께 보여요.', taleOf(board).tip),
     closed && h('p', { className: 'tip stop' }, closed),
     students.length > 0 && h('div', { className: 'bar' }, rules.progress && h('div', { className: 'progress' }, h('h2', {}, shared ? (written ? '우리 반 종이에 글을 붙였어요!' : '우리 반 종이에 글을 하나 붙여 주세요') : written && written === students.length && !returned ? '모두에게 썼어요!' : `${students.length}명 중 ${written}명에게 썼어요`), h('progress', { max: students.length || 1, value: written, 'aria-label': '쓴 친구' }), returned > 0 && h('p', { className: 'error' }, `다시 써야 할 글이 ${returned}개 있어요.`)),
       !closed && h('div', {className: 'actions'},
@@ -561,10 +605,13 @@ function write(id, to, note, teaches, sequence = false) {
     requestAnimationFrame(() => error.scrollIntoView({ block: 'center' }));
     // 쓰던 글을 둔 채 다시 로그인한다. 다른 사람이 들어오면 글을 버리고 처음부터 연다.
     if (!needsLogin(problem)) return;
+    if (shown?.guest && problem.code === 'PERSON_CHANGED') {
+      error.textContent = '학생 계정으로 로그인된 상태예요. 글을 복사해 두고 참여 링크를 다시 열어 주세요.'; return;
+    }
     const reason = error.firstChild;
     if (problem.code === 'SESSION_REQUIRED') void call('/session').then(session => { if (replacedAt(session) && reason.isConnected) reason.data = `${ELSEWHERE} 쓰던 글은 그대로 있어요. 다시 로그인하면 이어서 저장할 수 있어요.`; }).catch(() => {});
     error.append(' ', button('다시 로그인', () => login(async () => {
-      try { const session = await call('/session'); if (session.signedIn && session.personId === me.personId) error.textContent = '다시 로그인했어요. 저장을 눌러 주세요.'; else location.reload(); } catch (again) { error.textContent = messageOf(again); }
+      try { const session = await call('/session'); if (session.signedIn && session.personId === me?.personId) error.textContent = '다시 로그인했어요. 저장을 눌러 주세요.'; else location.reload(); } catch (again) { error.textContent = messageOf(again); }
     })));
   };
   let sending = false;
@@ -627,6 +674,7 @@ function write(id, to, note, teaches, sequence = false) {
     void send(save, '/note', { to: to.id, ...(!kin && !teaches && rules.round && (sequence || !rules.free) ? { sequence: true } : {}), ...(shown.guest && roundId ? { roundId } : {}), body: area.value, color, ...(decorates ? { stickers: picked } : {}), ...(signer ? { name: signer.value.trim() } : {}) }, teaches ? '저장했어요.' : kin ? (shown.board.hidden ? `${TALES[style.gift].saved} 열리는 날 모두에게 보여요.` : '글을 붙였어요. 이 링크로 들어온 모두가 볼 수 있어요.') : `${TALES[style.gift].saved} 선생님이 확인하면 전해져요.`);
   } }, note?.status === 'returned' && h('p', { className: 'tip' }, '선생님이 다시 써 달라고 했어요. 친구가 읽고 기분 좋을 말로 고쳐 보세요.'),
   readOnly && h('p', { className: 'small' }, '선생님이 수정을 꺼 두셨어요. 이 글은 읽거나 삭제할 수 있어요.'),
+  !kin && !teaches && !shown.guest && shown.me && h('p', { className: 'small' }, label(shown.me) + ' 계정으로 쓰고 있어요. ' + (shown.board.named ? (shown.linkedStudent ? '친구에게 내 번호가 보여요.' : '친구에게 내 이름이 보여요.') : '쓴 사람은 선생님만 볼 수 있어요.')),
   sequence && rules.progress && h('p', { className: 'small' }, '순서대로 쓰기 · ' + (position.length - pending + 1) + ' / ' + position.length + (pending === 1 ? '명 · 마지막 친구예요.' : '명 · 제출하면 다음 친구로 넘어가요.')),
   signer && h('label', { htmlFor: 'f-name' }, guestSelf && !kin ? '내 번호' : '내 이름'), signer, h('div', { className: 'desk' }, h('div', { className: 'writing' }, h('label', { htmlFor: 'f-body', className: 'hidden' }, '전하고 싶은 말'), sheet, left, nudge, !readOnly && (teaches || rules.hints) && guide),
     !readOnly && h('div', { className: 'tools' }, h('fieldset', { className: 'papers pick' }, h('legend', {}, '종이 고르기'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; dress(); } })))),
@@ -707,5 +755,5 @@ account.addEventListener('click', () => login(() => location.reload()));
 // 뒤로 가면 대화상자도 닫는다. 저장하지 않은 글이 있을 때만 남겨 둔다.
 addEventListener('hashchange', () => { for (const box of document.querySelectorAll('dialog[open].dialog')) if (!box.keep?.()) box.close(); say(''); void route(); });
 // 다른 화면에 다녀오면 새 글과 공개 여부를 다시 묻는다. 쓰는 중에는 건드리지 않는다.
-document.addEventListener('visibilitychange', () => { if (shown?.privateRead || shown?.archive || archive.choosing() || document.hidden || document.querySelector('dialog[open]')) return; if (place()) family.refresh(); else if (me || member) void start(); });
+document.addEventListener('visibilitychange', () => { if (shown?.privateRead || shown?.archive || archive.choosing() || document.hidden || document.querySelector('dialog[open]')) return; if (place()) family.refresh(); else if (me || member || (guestToken() && !shown?.board?.open)) void start(); });
 void start();

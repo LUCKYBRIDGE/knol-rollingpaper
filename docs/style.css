@@ -192,3 +192,30 @@ details summary{align-content:center;min-height:44px;cursor:pointer;font-weight:
 .page{break-after:page}.page:last-child{break-after:auto}.page header{border:var(--edge);border-radius:9mm;padding:4mm 10mm 5mm;margin-bottom:8mm;text-align:center;background:linear-gradient(var(--cream) 82%,var(--cream-2) 82%)}.page h1{font-size:12pt;font-weight:600;letter-spacing:0}.page .to{font-size:32pt;margin:0 0 1mm}
 .page .notes{columns:2;column-gap:6mm}.page .note{box-shadow:none;border:1px solid #cfc8b6;margin-bottom:6mm}.page .words{font-size:calc(18pt*var(--k))}.page.few{--lh:44px}.page.few .words{font-size:calc(25pt*var(--k))}}
 .switches label[hidden]{display:none}.panel select,.bar select{max-width:100%;min-height:44px}
+
+/* 열람 카드 · A4 세로의 인쇄 가능 영역 안에서 4열 6행. QR 여백은 SVG에 포함한다. */
+.ticket-dialog .card-tools{position:sticky;top:0;z-index:2;padding:10px 0;background:#fffdf9;align-items:center}
+.card-tools button[hidden]{display:none}
+.ticket-preview .ticket-sheet{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:12px auto}
+.read-ticket{box-sizing:border-box;display:grid;grid-template-rows:5mm 26mm 6mm 4mm;align-content:center;justify-items:center;align-items:center;color:#172824;background:#fff;line-height:1.12;width:46mm;height:45mm;border:.2mm dashed #a2a5a1;break-inside:avoid;font-family:"Apple SD Gothic Neo",sans-serif}
+.ticket-title{width:41mm;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:8pt;font-weight:700;text-align:center}
+.ticket-mid{display:flex;align-items:center;justify-content:center;gap:1mm}
+.ticket-mid svg{width:26mm;height:26mm;background:#fff;fill:#000;shape-rendering:crispEdges}
+.ticket-mid div{width:14mm;text-align:center;line-height:1.28;font-size:8pt}
+.ticket-mid span,.ticket-mid b{display:block}.ticket-mid b{font-size:13pt;margin-bottom:1mm}
+.ticket-pin{font-size:9pt;white-space:nowrap}.ticket-pin strong{font:700 13pt/1 monospace;letter-spacing:.2mm}
+.read-ticket small{font-size:7pt;color:#43504d}
+.pin-form{max-width:440px;margin:auto;display:grid;gap:10px}
+.pin-form input,.pin-form select,.ticket-dialog select{min-width:0;width:100%;min-height:46px;padding:8px;border:1px solid var(--field);border-radius:10px;background:white;font-size:18px}
+.ticket-dialog select{width:auto}
+@media print{
+  #print.card-print{padding:0;margin:0}
+  #print.card-print .ticket-sheet{display:grid;grid-template-columns:repeat(4,46mm);grid-auto-rows:45mm;gap:0;justify-content:center;break-inside:avoid;break-after:page}
+  #print.card-print .ticket-sheet:last-child{break-after:auto}
+  body:has(#print.card-print) dialog::backdrop{display:none}
+}
+
+.student-picker{font:inherit;font-weight:750;font-size:19px;max-width:100%;background:var(--surface);border:1px solid var(--rim);border-radius:var(--r-m);padding:6px 12px;min-width:min(200px,100%);color:var(--ink)}
+.read-ticket{overflow:hidden}
+.ticket-dialog details:not([open]) .ticket-preview{display:none}
+.ticket-dialog summary{overflow-wrap:anywhere}

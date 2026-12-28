@@ -5,14 +5,14 @@ import { PAPERS, PATTERN, TALES, button, calm, dress, gift, h, letters, main, pa
 import { openLogin } from './knol-login.mjs';
 import { makeFamily, place } from './family.mjs';
 import { cardOf, loadKakao, pictureOf, sendCard } from './kakao.mjs';
-import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, nextLetter, writingRecord, writingRules, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
+import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, nextLetter, writingRecord, writingRules, teacherWriter, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
 
 const notice = document.getElementById('notice'), account = document.getElementById('account');
 let me = null, member = null, shown = null, turn = 0;
 /** 받을 학생을 고를 때 쓰는 우리 반 명단. 서버가 줄 때만 받는 방식을 고를 수 있다. */
 let roster = null;
-/** 선생님 화면에서만 쓰는 보기 상태. 교실 TV 에 띄울 수 있어 쓴 사람은 늘 가린 채로 시작한다. */
-const look = { tab: 'now', student: null, writers: false };
+/** 선생님 화면에서만 쓰는 보기 상태. 교사에게는 작성자를 기본 표시한다. 가리기 선택은 이 탭에서 활동을 바꿔도 유지한다. */
+const look = { tab: 'now', student: null, writers: true };
 
 /** 지금 보는 롤링페이퍼. 글씨체도 여기서 함께 바뀐다. */
 function setShown(data) { shown = data; dress(data?.board); }
@@ -87,7 +87,7 @@ async function route() {
   if (!me || (me.role === 'teacher' && me.className === null)) return start();
   const mine = ++turn, id = boardId();
   const entering = id && shown?.board?.id !== id;
-  if (entering) { setShown(null); Object.assign(look, { tab: 'now', student: null, writers: false }); show(h('p', { className: 'loading' }, '여는 중이에요.')); }
+  if (entering) { setShown(null); Object.assign(look, { tab: 'now', student: null }); show(h('p', { className: 'loading' }, '여는 중이에요.')); }
   try {
     // 가족 롤링페이퍼를 아직 모르는 서버에서도 우리 반 목록은 그대로 열린다.
     const [data, papers] = await Promise.all([call(id ? `/boards/${id}` : '/boards'), !id && me.role === 'teacher' ? call('/papers').catch(() => null) : null]);
@@ -218,7 +218,7 @@ function settings(board, kin = null) {
   const able = kin ? true : board ? shown.stickers === true : choose, begun = !kin && board && shown.notes.some(note => note.from !== null);
   const toggle = (name, text, on, off = false) => { const input = h('input', { type: 'checkbox', role: 'switch', checked: on, disabled: off }); return { input, row: h('label', {}, h('b', {}, name), input, h('span', { className: 'small' }, text)) }; };
   const auto = toggle('자동 승인', '학생이 쓴 글을 바로 통과시켜요. 거친 말이 보이는 글과 로그인 없이 쓴 글은 그래도 선생님이 확인해요.', board?.auto === true);
-  const named = toggle('쓴 사람 이름 보여 주기', begun && !board.named ? '이름을 숨긴다고 알고 쓴 글이 있어 이제 켤 수 없어요.' : '끄면 친구에게는 익명이에요. 선생님은 언제나 볼 수 있어요. 켜면 쓰기 전에 학생에게 알려요.', board?.named === true, begun && !board.named);
+  const named = toggle('받는 학생에게 쓴 사람 이름 보여 주기', begun && !board.named ? '이름을 숨긴다고 알고 쓴 글이 있어 이제 켤 수 없어요.' : '끄면 친구에게는 익명이에요. 선생님은 언제나 볼 수 있어요. 켜면 쓰기 전에 학생에게 알려요.', board?.named === true, begun && !board.named);
   const guest = toggle('로그인 없이도 쓰기', '링크를 아는 사람은 누구나 쓸 수 있고, 받는 학생의 번호와 이름을 볼 수 있어요. 반 전체가 하나인 종이는 공개되면 읽을 수도 있어요. 끄면 링크가 바로 닫혀요.', !!board?.link);
   const style = lookOf(board ?? (kin && { options: FAMILY_LOOK })), gifts = giftPicker(style.gift), dates = toggle('쓴 날짜 보여 주기', '날짜만 보이고 시각은 보이지 않아요. 글마다 따로 바꿀 수도 있어요.', style.dates), decorate = toggle('스티커 쓰기', '끄면 글만 쓸 수 있어요.', style.decorate);
   const select = (id, name, list, value) => { const box = h('select', { id }, list.map(([key, text]) => h('option', { value: key, selected: key === value }, text))); return { box, row: h('div', {}, h('label', { htmlFor: id }, name), box) }; };
@@ -300,19 +300,20 @@ function teacherBoard(data) {
     for (const part of batches(list)) skipped += (await change(id, '/review', { status, notes: part.map(({ id, revision }) => ({ id, revision })) })).skipped;
     say(skipped ? `그 사이 학생이 고친 글 ${skipped}개는 그대로 두었어요. 다시 읽어 주세요.` : status === 'approved' ? '확인했어요.' : '학생에게 돌려보냈어요.');
   };
-  const writer = note => note.guest ? (look.writers ? `${note.guest} 씀 (로그인 없이)` : '로그인 없이 씀') : note.from === null ? '선생님이 씀' : look.writers ? `${nameOf.get(note.from) ?? '알 수 없음'} 씀` : null;
-  const card = note => h('article', { className: 'review' }, paper(note), h('footer', {}, flagged.has(note) && h('p', { className: 'flags' }, flagged.get(note).map(key => h('span', { className: key }, FLAGS[key]))), h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, writer(note) && ` · ${writer(note)}`, note.updatedAt && ` · ${dayText(dayOf(note.updatedAt))}`, note.status !== 'approved' && (look.tab !== 'check' || look.student) && ` · ${note.status === 'returned' ? '돌려보냄' : '확인 전'}`),
+  const card = note => h('article', { className: 'review' }, paper(note), h('footer', {}, flagged.has(note) && h('p', { className: 'flags' }, flagged.get(note).map(key => h('span', { className: key }, FLAGS[key]))), h('p', { className: 'meta' }, `${nameOf.get(note.to)}에게`, look.writers && h('strong', {}, ' · ' + teacherWriter(note, nameOf)), note.updatedAt && ` · ${dayText(dayOf(note.updatedAt))}`, note.status !== 'approved' && (look.tab !== 'check' || look.student) && ` · ${note.status === 'returned' ? '돌려보냄' : '확인 전'}`),
     board.options && h('label', { className: 'check date' }, h('input', { type: 'checkbox', checked: note.showDate ?? board.options.dates, onchange: async event => { const box = event.target, on = box.checked, back = holdPlace(box); box.disabled = true; try { await change(id, '/date', { note: note.id, shown: on === board.options.dates ? null : on }); say(on ? '이 글의 쓴 날짜를 보여 줘요.' : '이 글의 쓴 날짜를 숨겨요.'); } catch (problem) { box.checked = !on; box.disabled = false; say(messageOf(problem)); } back(); } }), '날짜 보이기'),
     (note.from !== null || note.guest) && h('div', { className: 'actions' }, note.status !== 'returned' && act(board.open ? '숨기기' : '돌려보내기', () => review('returned', [note]), 'plain'), note.status !== 'approved' && act('확인', () => review('approved', [note]), 'soft'))));
   const tab = (key, text) => h('button', { type: 'button', className: 'tab', 'aria-pressed': String(look.tab === key), onclick: () => { look.tab = key; look.student = null; redraw(); main.querySelector('.tab[aria-pressed=true]').focus({ preventScroll: true }); } }, text);
-  const writers = h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: look.writers, onchange: event => { look.writers = event.target.checked; redraw(); main.querySelector('.tabs [type=checkbox]').focus({ preventScroll: true }); } }), '쓴 사람 보기');
+  const writers = h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: look.writers, onchange: event => { look.writers = event.target.checked; redraw(); main.querySelector('.tabs [type=checkbox]').focus({ preventScroll: true }); } }), '교사 화면에 쓴 사람 표시');
   const chosen = look.tab !== 'progress' && given.find(student => student.id === (shared ? 'class' : look.student));
   const odd = waiting.filter(note => flagged.has(note)), fine = waiting.filter(note => !flagged.has(note)), care = shared ? [] : needCare(given, students.length), silent = writing.filter(student => !student.written);
   const invite = link => { const url = `${location.origin}${location.pathname}#/g/${link}`, box = h('input', { readOnly: true, value: url, 'aria-label': '초대 링크', onfocus: event => event.target.select() });
     return h('section', { className: 'panel' }, h('h2', {}, board.quickSize ? '간편 모드 참여 링크' : '로그인 없이 쓰는 링크'), h('p', { className: 'small' }, '이 링크로 쓴 글은 언제나 선생님 확인을 거쳐요. 닫으려면 설정에서 꺼 주세요.'), h('div', { className: 'share' }, box, button('복사', async () => { try { await navigator.clipboard.writeText(url); say('링크를 복사했어요.'); } catch { box.select(); say('링크를 골라 두었어요. 복사해 주세요.'); } }))); };
   const go = (tab, student = null) => { Object.assign(look, { tab, student }); redraw(); scrollTo(0, 0); };
   let body;
-  if (look.tab === 'progress') {
+  if (look.tab === 'progress' && !look.writers) {
+    body = [h('p', { className: 'tip' }, '작성자를 가렸어요. 학생별 작성 현황을 보려면 ‘교사 화면에 쓴 사람 표시’를 켜 주세요.')];
+  } else if (look.tab === 'progress') {
     const details = h('div', { 'aria-live': 'polite' });
     const choose = h('select', { 'aria-label': '쓴 학생 선택', onchange: showWriter },
       h('option', { value: '' }, '쓴 학생 선택'), students.map(s => h('option', { value: s.id, selected: s.id === look.student }, label(s))));

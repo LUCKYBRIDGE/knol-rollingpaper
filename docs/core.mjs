@@ -271,3 +271,10 @@ export function writingRecord(board, people, writer, notes) {
   }
   return rows;
 }
+
+/** 교사 검토 화면에서만 사용한다. 받는 사람 화면과 인쇄, 저장에는 board.named만 적용한다. */
+export function teacherWriter(note, names) {
+  if (note.guest) return note.guest + ' 씀 (비회원 · 직접 입력)';
+  if (note.from === null) return '선생님이 씀';
+  return (names.get(note.from) ?? '명단에 없는 학생') + ' 씀';
+}

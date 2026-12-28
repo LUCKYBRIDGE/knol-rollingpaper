@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextLetter, roundOrder, writingRecord, writingRules } from '../docs/core.mjs';
+import { nextLetter, roundOrder, writingRecord, writingRules, teacherWriter } from '../docs/core.mjs';
 
 const roster = Array.from({length:22}, (_,i) => ({id:'s'+(i+1),number:i+1}));
 test('22명 모두 다음 번호부터 한 바퀴, 어느 차례에 멈춰도 받는 사람이 겹치지 않는다', () => {
@@ -40,4 +40,11 @@ test('기존 활동은 두 방식을 허용하고 교사의 표시 및 수정 �
     assert.equal(writingRules({kind,options}).round,false);
     assert.equal(writingRules({kind,options}).free,true);
   }
+});
+
+test('교사 검토에서 익명 편지도 계정과 비회원, 선생님을 구분한다', () => {
+  const names=new Map([['s4','4번 라온']]);
+  assert.equal(teacherWriter({from:'s4'},names),'4번 라온 씀');
+  assert.equal(teacherWriter({from:null,guest:'4번'},names),'4번 씀 (비회원 · 직접 입력)');
+  assert.equal(teacherWriter({from:null},names),'선생님이 씀');
 });

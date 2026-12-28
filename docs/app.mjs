@@ -5,7 +5,7 @@ import { PAPERS, PATTERN, TALES, button, calm, dress, gift, h, letters, main, pa
 import { openLogin } from './knol-login.mjs';
 import { makeFamily, place } from './family.mjs';
 import { cardOf, loadKakao, pictureOf, sendCard } from './kakao.mjs';
-import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, nextLetter, writingRecord, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
+import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, nextLetter, writingRecord, writingRules, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
 
 const notice = document.getElementById('notice'), account = document.getElementById('account');
 let me = null, member = null, shown = null, turn = 0;
@@ -96,9 +96,9 @@ async function route() {
   } catch (error) { if (mine === turn) broken(error, route); }
 }
 /** 로그인 없이 링크로 들어온 사람. 이번에 보낸 글만 이 화면에서 기억한다. */
-let sent = new Map(), sentFor = '', visitor = '', guestSelf = null;
+let sent = new Map(), sentFor = '', visitor = '', guestSelf = null, roundId = null;
 async function visit() {
-  const mine = ++turn, token = guestToken(); if (sentFor !== token) { sent = new Map(); sentFor = token; visitor = ''; guestSelf = null; }
+  const mine = ++turn, token = guestToken(); if (sentFor !== token) { sent = new Map(); sentFor = token; visitor = ''; guestSelf = null; roundId = null; }
   try { const data = await call(`/guest/${token}`); if (mine === turn) guestBoard(data); } catch (error) { if (mine === turn) broken(error, visit); }
 }
 /** 반 전체가 하나인 종이는 공개되면 로그인 없이 온 사람도 같은 연출로 열어 본다. 한 사람에게 온 글은 링크로 볼 수 없다. */
@@ -111,37 +111,37 @@ function guestBoard(data, unroll = false) {
   show(h('div', { className: 'head with-pic' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance), has && h('div', { className: 'actions' }, button(taleOf(board).again, () => scene(true)))), artOf(lookOf(board).gift, board.open ? 'sealed' : 'open', ribbonOf(sentFor), 'jarpic')),
     h('p', { className: 'tip' }, closed || h('b', {}, board.named ? '적은 이름이 받는 사람에게 보여요.' : '적은 이름은 선생님만 볼 수 있어요.'), !closed && ' 보낸 글은 고칠 수 없고, 선생님이 확인한 뒤 전해져요.'),
     !closed && board.kind === 'each' && students.length > 0 && guestRound(data, students),
-    !closed && (!board.quickSize || guestSelf) && h('ul', { className: 'friends' }, students.map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', disabled: !!student.note, onclick: () => write(null, student, null, false) }, h('strong', {}, label(student)), student.note && h('span', { className: 'peek' }, student.note.body), h('span', { className: 'state' }, student.note ? '보냈어요' : '글 쓰기'))))),
+    !closed && writingRules(board).free && (!board.quickSize || guestSelf) && h('ul', { className: 'friends' }, students.map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', disabled: !!student.note, onclick: () => write(null, student, null, false) }, h('strong', {}, label(student)), student.note && h('span', { className: 'peek' }, student.note.body), h('span', { className: 'state' }, student.note ? '보냈어요' : '글 쓰기'))))),
     has && letters(whole, received, unroll, board));
 }
 // 번호 선택은 쓰는 순서만 정한다. 읽기 권한이나 학생 계정을 부여하지 않는다.
 function guestRound(data, students) {
-  const written = students.filter(s => s.note).length;
+  const rules = writingRules(data.board), written = students.filter(s => s.note).length;
   if (guestSelf) return h('div', { className: 'bar' },
-    h('h2', {}, guestSelf.number + '번 · ' + written + ' / ' + students.length + '명에게 보냈어요'),
-    h('div', { className: 'actions' }, written < students.length && button('순서대로 쓰기', startRound, 'primary'),
+    h('h2', {}, guestSelf.number + '번' + (rules.progress ? ' · ' + written + ' / ' + students.length + '명에게 보냈어요' : '')),
+    h('div', { className: 'actions' }, rules.round && written < students.length && button('순서대로 쓰기', startRound, 'primary'),
       button('번호 바꾸기', () => {
         if (sent.size && !confirm('이 화면의 작성 표시를 지울까요? 이미 보낸 글은 남아요.')) return;
-        sent.clear(); visitor = ''; guestSelf = null; guestBoard(data);
-      })), h('p', { className: 'small' }, written === students.length ? '모두에게 보냈어요!' : '자유 쓰기는 아래에서 친구를 고르세요. 링크를 다시 열면 작성 표시가 사라져요.'));
+        sent.clear(); visitor = ''; guestSelf = null; roundId = null; guestBoard(data);
+      })), h('p', { className: 'small' }, written === students.length ? '모두에게 보냈어요!' : rules.free ? '아래에서 친구를 고르세요. 링크를 다시 열면 작성 표시가 사라져요.' : '순서대로 쓰기를 눌러 이어 쓰세요. 링크를 다시 열면 처음부터 시작해요.'));
   const choice = h('select', { 'aria-label': '내 번호' }, h('option', { value: '' }, '내 번호 선택'),
     students.map(s => h('option', { value: s.id }, label(s))));
   function begin(auto) {
     const self = students.find(s => s.id === choice.value);
     if (!self) { choice.focus(); say('먼저 내 번호를 골라 주세요.'); return; }
     if (sent.size && !confirm('이미 보낸 글은 남고, 작성 표시가 초기화돼요. 내 번호로 시작할까요?')) return;
-    sent.clear(); guestSelf = self; visitor = self.number + '번'; guestBoard(data);
+    sent.clear(); roundId = crypto.randomUUID(); guestSelf = self; visitor = self.number + '번'; guestBoard(data);
     if (auto) startRound();
   }
   return h('section', { className: 'panel' }, h('h2', {}, '내 번호는 몇 번인가요?'),
-    h('p', { className: 'small' }, '고른 번호가 쓴 사람으로 기록돼요. 내 다음 번호부터 한 바퀴 돌거나 직접 친구를 고를 수 있어요.'),
-    h('div', { className: 'actions' }, choice, button('순서대로 쓰기', () => begin(true), 'primary'), button('자유 쓰기', () => begin(false))), !data.board.quickSize && h('p', {className:'small'}, '학급 번호가 없는 분은 아래에서 바로 받는 사람을 고르세요.'));
+    h('p', { className: 'small' }, '고른 번호가 쓴 사람으로 기록돼요. ' + (!rules.free ? '내 다음 번호부터 한 바퀴 돌아요.' : rules.round ? '내 다음 번호부터 쓰거나 직접 고를 수 있어요.' : '직접 친구를 고르세요.')),
+    h('div', { className: 'actions' }, choice, rules.round && button('순서대로 쓰기', () => begin(true), 'primary'), rules.free && button('자유 쓰기', () => begin(false), rules.round ? '' : 'primary')), rules.free && !data.board.quickSize && h('p', {className:'small'}, '학급 번호가 없는 분은 아래에서 바로 받는 사람을 고르세요.'));
 }
 
 function startRound() {
   const { board, students, guest, me: self } = shown;
   const writer = guest ? guestSelf : self;
-  if (!writer || board.kind !== 'each' || board.open || board.blocked || board.locked || document.querySelector('dialog[open]')) return;
+  if (!writer || !writingRules(board).round || board.open || board.blocked || board.locked || document.querySelector('dialog[open]')) return;
   const next = nextLetter(students, writer);
   if (!next) { if (students.length) say('모두에게 썼어요!'); return; }
   write(guest ? null : board.id, next, next.note, false, true);
@@ -197,6 +197,7 @@ function drawHome({ boards, teaches, className, students }, papers = null) {
   const detail = board => {
     if (teaches) return board.waiting ? h('span', { className: 'todo' }, `확인할 글 ${board.waiting}개`) : h('span', { className: 'small' }, `모인 글 ${board.notes}개`);
     if (board.open) return h('span', { className: 'todo' }, '펼쳐 보기');
+    if (!writingRules(board).progress) return null;
     return board.returned ? h('span', { className: 'todo' }, `다시 쓸 글 ${board.returned}개`) : h('span', { className: 'small' }, `내가 쓴 글 ${board.written}개`);
   };
   // 할 일이 있는 것부터: 쓰는 중인 것과 공개된 것을 나누고, 다시 쓸 글과 확인할 글이 있는 종이를 앞에 둔다.
@@ -226,6 +227,13 @@ function settings(board, kin = null) {
   let hand = style.hand; const hands = h('fieldset', { className: 'looks hands pick' }, h('legend', {}, '글씨체'), Object.entries(HANDS).map(([key, { name }]) => h('label', { 'data-hand': key }, h('input', { type: 'radio', name: 'hand', value: key, checked: key === hand, onchange: () => { hand = key; } }), h('b', { 'aria-hidden': 'true' }, '고마워'), h('span', {}, name))));
   const who = h('fieldset', { className: 'who', hidden: true }, h('legend', {}, '누가 받나요?'), (roster ?? []).map(student => h('label', {}, h('input', { type: 'checkbox', onchange: event => { if (event.target.checked) targets.add(student.id); else targets.delete(student.id); } }), h('span', {}, label(student)))));
   const kinds = h('fieldset', { className: 'kinds pick' }, h('legend', {}, '어떻게 쓸까요?'), Object.entries(KINDS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'kind', value: key, checked: key === kind, onchange: () => pickKind(key) }), h('b', {}, name), h('span', { className: 'small' }, text))));
+  const mode = select('f-mode', '친구에게 쓰는 방식', [['both', '순서대로 쓰기 + 자유 쓰기'], ['round', '순서대로 쓰기만 허용'], ['free', '자유 쓰기만 허용']], style.mode ?? 'both');
+  mode.row.append(h('p', { className: 'small' }, '순서대로 쓰면 내 다음 번호부터 한 바퀴 돌아요. 자유 쓰기는 친구를 직접 골라요. 둘 다 잠시 막으려면 활동 화면에서 쓰기 멈추기를 누르세요.'));
+  const progress = toggle('내 작성 현황 보여 주기', '학생에게 진행률과 본인이 쓴 번호 요약을 보여 줘요. 선생님은 항상 조회할 수 있어요.', style.showProgress !== false);
+  const hints = toggle('글쓰기 도움 보여 주기', '참고 문구와 편지 쓰는 법을 보여 줘요.', style.showHints !== false);
+  const edit = toggle('제출한 글 수정 허용', '학생 계정으로 쓴 글에 적용돼요. 꺼 두어도 선생님이 돌려보낸 글은 다시 쓸 수 있어요.', style.allowEdit !== false);
+  const erase = toggle('제출한 글 삭제 허용', '학생 계정으로 쓴 본인 글에만 적용돼요.', style.allowErase !== false);
+  const permissions = () => ({ mode: mode.box.value, showProgress: progress.input.checked, showHints: hints.input.checked, allowEdit: edit.input.checked, allowErase: erase.input.checked });
   const useNumbers = h('input', { type: 'checkbox', checked: !!board?.quickSize || (choose && !roster.length), disabled: choose && !roster.length });
   const size = h('input', { id: 'f-size', type: 'number', min: 2, max: 40, required: true, value: 22 });
   const simple = () => !!board?.quickSize || (choose && kind === 'each' && useNumbers.checked);
@@ -235,6 +243,8 @@ function settings(board, kin = null) {
   const openLabel = h('label', { htmlFor: 'f-open' });
   const openHelp = h('p', { className: 'small' }, '정하면 그때까지 가족에게 글이 보이지 않고, 그날 연출과 함께 열려요. 비워 두면 쓰는 대로 모두에게 보여요.');
   function updateMode() {
+    mode.row.hidden = (board?.kind ?? kind) !== 'each';
+    edit.row.hidden = erase.row.hidden = simple();
     numbers.hidden = kind !== 'each';
     size.disabled = countRow.hidden = !simple() || !!board;
     auto.row.hidden = simple();
@@ -254,7 +264,7 @@ function settings(board, kin = null) {
     if (!title.value.trim()) { error.textContent = '제목을 써 주세요.'; title.focus(); return; }
     if (choose && kind === 'some' && !targets.size) { error.textContent = '받을 학생을 한 명 이상 골라 주세요.'; return; }
     save.disabled = true; error.textContent = '';
-    const input = { title: title.value, guidance: guidance.value, opensAt: fromLocalInput(opens.value), ...(able ? { ...(kin ? {} : { auto: !simple() && auto.input.checked, named: named.input.checked, guest: (choose && simple()) || guest.input.checked }), options: { gift: gifts.value, dates: dates.input.checked, look: rod, hand, order: order.box.value, decorate: decorate.input.checked, length: Number(length.box.value) } } : {}) };
+    const input = { title: title.value, guidance: guidance.value, opensAt: fromLocalInput(opens.value), ...(able ? { ...(kin ? {} : { auto: !simple() && auto.input.checked, named: named.input.checked, guest: (choose && simple()) || guest.input.checked }), options: { ...(!kin && permissions()), gift: gifts.value, dates: dates.input.checked, look: rod, hand, order: order.box.value, decorate: decorate.input.checked, length: Number(length.box.value) } } : {}) };
     try {
       if (kin) { const done = await kin.save(id, input); box.close(); say(done); return; }
       if (board) await change(id, '/update', input); else { await call('/boards', { id, ...input, ...(choose ? { kind, ...(simple() ? { quickSize: Number(size.value) } : {}), targets: kind === 'some' ? [...targets] : [] } : {}) }); location.hash = `#/b/${id}`; }
@@ -264,6 +274,8 @@ function settings(board, kin = null) {
   !board && h('p', { className: 'tip' }, kin?.policy ?? '학년도가 끝난 뒤 4월 1일에 서버에서 자동 삭제돼요.'),
   choose && kinds, choose && numbers, choose && who, h('label', { htmlFor: 'f-title' }, '제목'), title, h('label', { htmlFor: 'f-guide' }, kin ? '함께 쓰는 사람에게 보일 안내 (선택)' : '학생에게 보일 안내 (선택)'), guidance,
   openLabel, opens, openHelp,
+  able && !kin && h('fieldset', {}, h('legend', {}, '학생 화면과 쓰기 권한'), mode.row,
+    h('div', { className: 'switches' }, progress.row, hints.row, edit.row, erase.row)),
   able && gifts.row, able && hands, able && h('div', { className: 'switches' }, kin ? dates.row : [auto.row, named.row, dates.row, guest.row]),
   able && h('details', { className: 'how more' }, h('summary', {}, '더 꾸미기: 족자, 차례, 길이, 스티커'), looks, order.row, length.row, h('div', { className: 'switches' }, decorate.row)),
   error, h('div', { className: 'actions' }, button('취소', () => box.close(), 'plain'), save));
@@ -391,36 +403,39 @@ const remember = id => { try { sessionStorage.setItem(`opened-${me?.personId ?? 
 const giftPicker = chosen => { const pick = { value: chosen }; pick.row = h('fieldset', { className: 'gifts pick' }, h('legend', {}, '어떤 모습으로 전할까요?'), Object.entries(GIFTS).map(([key, [name, text]]) => h('label', {}, h('input', { type: 'radio', name: 'gift', value: key, checked: key === chosen, onchange: () => { pick.value = key; } }), artOf(key, 'sealed', 0), h('b', {}, name), h('span', { className: 'small' }, text)))); return pick; };
 function studentBoard({ board, me: self, students, received }, unroll = false) {
   const jarOf = again => gift({ id: board.id, board, title: board.title, who: label(whose), received, exit: back, seen: () => remember(board.id), after: unroll => studentBoard(shown, unroll) }, again);
+  const rules = writingRules(board);
   const mine = students.filter(student => student.note), written = mine.length, shared = board.kind === 'class', whose = shared ? students[0] ?? { number: 0, name: '우리 반' } : self;
   if (board.open) {
     if (received.length && !opened(board.id)) return jarOf();
     return show(back(), h('div', { className: 'head' }, h('div', {}, h('span', { className: 'badge open' }, '공개됨'), h('h1', {}, board.title)), received.length > 0 && h('div', { className: 'actions' }, button(taleOf(board).again, () => jarOf(true)), button('인쇄', () => print([{ title: board.title, who: label(whose), notes: received }])))),
       received.length ? letters(label(whose), received, unroll, board)
         : h('div', { className: 'blank' }, art('empty'), h('p', {}, board.kind === 'some' ? '고른 친구에게 전해지는 롤링페이퍼예요. 내가 쓴 글은 잘 전해졌어요.' : '아직 열린 글이 없어요. 선생님께 말씀드려 주세요.')),
-      written > 0 && h('details', {}, h('summary', {}, `내가 쓴 글 ${written}개`), h('div', { className: 'notes' }, mine.map(student => paper(student.note, h('p', { className: 'meta' }, `${label(student)}에게`))))));
+      rules.progress && written > 0 && h('details', {}, h('summary', {}, `내가 쓴 글 ${written}개`), h('div', { className: 'notes' }, mine.map(student => paper(student.note, h('p', { className: 'meta' }, `${label(student)}에게`))))));
   }
   const closed = board.locked ? '선생님이 쓰기를 잠시 멈췄어요. 다시 열리면 이어서 쓸 수 있어요.' : board.blocked ? '지금은 글을 쓸 수 없어요. 선생님께 여쭤보세요.' : '';
   const returned = mine.filter(student => student.note.status === 'returned').length;
   show(back(), h('div', { className: 'head with-pic' }, h('div', {}, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), h('h1', {}, board.title), board.guidance && h('p', { className: 'guide' }, board.guidance)), artOf(lookOf(board).gift, 'open', ribbonOf(board.id), 'jarpic')),
     h('p', { className: 'tip' }, h('b', {}, board.named ? '이 롤링페이퍼는 친구에게 내 이름이 보여요.' : '친구에게는 누가 썼는지 보이지 않아요.'), board.named ? '' : ' 담임 선생님은 누가 썼는지 볼 수 있어요.', lookOf(board).dates && ' 쓴 날짜도 함께 보여요.', taleOf(board).tip),
     closed && h('p', { className: 'tip stop' }, closed),
-    students.length > 0 && h('div', { className: 'bar' }, h('div', { className: 'progress' }, h('h2', {}, shared ? (written ? '우리 반 종이에 글을 붙였어요!' : '우리 반 종이에 글을 하나 붙여 주세요') : written && written === students.length && !returned ? '모두에게 썼어요!' : `${students.length}명 중 ${written}명에게 썼어요`), h('progress', { max: students.length || 1, value: written, 'aria-label': '쓴 친구' }), returned > 0 && h('p', { className: 'error' }, `다시 써야 할 글이 ${returned}개 있어요.`)),
+    students.length > 0 && h('div', { className: 'bar' }, rules.progress && h('div', { className: 'progress' }, h('h2', {}, shared ? (written ? '우리 반 종이에 글을 붙였어요!' : '우리 반 종이에 글을 하나 붙여 주세요') : written && written === students.length && !returned ? '모두에게 썼어요!' : `${students.length}명 중 ${written}명에게 썼어요`), h('progress', { max: students.length || 1, value: written, 'aria-label': '쓴 친구' }), returned > 0 && h('p', { className: 'error' }, `다시 써야 할 글이 ${returned}개 있어요.`)),
       !closed && h('div', {className: 'actions'},
-        board.kind === 'each' && (written < students.length || returned > 0) && button('순서대로 쓰기', startRound, 'primary'),
-        students.length > 1 && written < students.length && button('누구에게 쓸지 골라 줘', () => { const friend = pickFriend(students); if (friend) write(board.id, friend, null, false); }))),
-    !shared && written > 0 && h('details', { className: 'panel' }, h('summary', {}, '내가 쓴 번호 보기'),
+        rules.round && (written < students.length || returned > 0) && button('순서대로 쓰기', startRound, 'primary'),
+        rules.free && students.length > 1 && written < students.length && button('누구에게 쓸지 골라 줘', () => { const friend = pickFriend(students); if (friend) write(board.id, friend, null, false); }))),
+    rules.progress && !shared && written > 0 && h('details', { className: 'panel' }, h('summary', {}, '내가 쓴 번호 보기'),
       ...['approved', 'waiting', 'returned', 'missing'].map(key => {
         const list = students.filter(s => (s.note?.status ?? 'missing') === key);
         return list.length > 0 && h('p', {}, h('b', {}, ({ approved: '확인 완료', waiting: '확인 대기', returned: '다시 쓰기', missing: '아직 안 씀' })[key] + ' · '), list.map(s => s.number + '번').join(', '));
       })),
-    !closed && board.kind === 'each' && students.length > 0 && h('h2', {}, '자유 쓰기 · 친구를 고르세요'),
-    students.length ? h('ul', { className: 'friends' }, students.map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', disabled: !!closed, onclick: () => write(board.id, student, student.note, false) },
+    !closed && rules.free && board.kind === 'each' && students.length > 0 && h('h2', {}, '자유 쓰기 · 친구를 고르세요'),
+    !rules.free && written === students.length && !returned && students.length > 0 && h('p', { className: 'tip' }, '모두에게 썼어요!'),
+    students.length ? h('ul', { className: 'friends' }, students.filter(s => rules.free || s.note).map(student => h('li', {}, h('button', { type: 'button', className: student.note ? `friend done c${student.note.color}` : 'friend', disabled: !!closed || (!!student.note && student.note.status !== 'returned' && !rules.edit && !rules.erase), onclick: () => write(board.id, student, student.note, false) },
       h('strong', {}, label(student)), student.note && h('span', { className: 'peek', 'aria-hidden': 'true' }, student.note.body), h('span', { className: `state ${student.note?.status ?? ''}` }, student.note ? STATUS[student.note.status] : closed ? '아직 안 씀' : '글 쓰기')))))
       : h('div', { className: 'blank' }, art('empty'), h('p', {}, board.kind === 'some' ? `친구들이 글을 쓰고 있어요. ${taleOf(board).wait}` : '아직 글을 쓸 친구가 없어요.')));
 }
 
 function write(id, to, note, teaches, sequence = false) {
-  const here = location.hash, source = shown;
+  const here = location.hash, source = shown, rules = writingRules(shown.board);
+  const readOnly = !teaches && !shown.family && !!note && note.status !== 'returned' && !rules.edit;
   const position = sequence ? shown.students.filter(s => !shown.guest || s.id !== guestSelf?.id) : [];
   const pending = position.filter(s => !s.note || s.note.status === 'returned').length;
   const kin = shown.family === true, themes = kin ? FAMILY_THEMES : THEMES;
@@ -428,7 +443,7 @@ function write(id, to, note, teaches, sequence = false) {
   const first = color, style = lookOf(shown.board), most = teaches ? 500 : style.length, decorates = shown.stickers === true && style.decorate, others = teaches || kin ? [] : shown.students.filter(student => student.id !== to.id && student.note).map(student => student.note.body);
   let picked = [...note?.stickers ?? []], agreed = null; const begun = picked.join();
   const folding = teaches || calm() ? null : import('./fold.mjs').catch(() => null);
-  const area = h('textarea', { id: 'f-body', rows: 7, value: saved, placeholder: '여기에 써 주세요', oninput: () => { count(); nudge.hidden = true; } }), left = h('span', { className: 'small' });
+  const area = h('textarea', { id: 'f-body', readOnly, rows: 7, value: saved, placeholder: '여기에 써 주세요', oninput: () => { count(); nudge.hidden = true; } }), left = h('span', { className: 'small' });
   const error = h('p', { className: 'error', role: 'alert' }), save = h('button', { className: 'btn primary' }, sequence ? (pending > 1 ? '제출하고 다음 친구' : '제출하고 마치기') : note ? '고쳐서 저장' : '저장');
   const count = () => { const size = lengthOf(area.value); left.textContent = `${size} / ${most}`; left.classList.toggle('over', size > most); };
   const fail = problem => {
@@ -443,10 +458,11 @@ function write(id, to, note, teaches, sequence = false) {
       try { const session = await call('/session'); if (session.signedIn && session.personId === me.personId) error.textContent = '다시 로그인했어요. 저장을 눌러 주세요.'; else location.reload(); } catch (again) { error.textContent = messageOf(again); }
     })));
   };
+  let sending = false;
   const send = async (target, action, body, text) => {
     if (target.disabled) return;
-    if (area.readOnly) return;
-    target.disabled = true; area.readOnly = true; error.textContent = '';
+    if (sending) return;
+    sending = true; target.disabled = true; area.readOnly = true; error.textContent = '';
     try {
       if (location.hash !== here || shown !== source) { error.textContent = '열었던 활동으로 돌아가 다시 시도해 주세요.'; return; }
       const from = sheet.getBoundingClientRect();
@@ -469,13 +485,13 @@ function write(id, to, note, teaches, sequence = false) {
           catch { done(); }
         } else done();
       }
-    } catch (problem) { fail(problem); } finally { target.disabled = false; area.readOnly = false; }
+    } catch (problem) { fail(problem); } finally { target.disabled = sending = false; area.readOnly = !!readOnly; }
   };
   const strip = h('div', { className: 'stuck' }), sheet = h('div', { className: 'note' }, area, strip), nudge = h('div', { className: 'nudge', role: 'status', hidden: true });
   /** 종이 색과 붙인 스티커를 그린다. 붙인 스티커를 누르면 떼어진다. */
   function dress() {
     sheet.className = `note page-of c${color} ${picked.length ? 'has' : ''}`; error.textContent = '';
-    strip.replaceChildren(...picked.map((kind, index) => h('button', { type: 'button', 'aria-label': `${STICKERS[kind]} 떼기`, title: '누르면 떼어져요', onclick: () => { picked.splice(index, 1); dress(); area.focus(); } }, sticker(kind))));
+    strip.replaceChildren(...picked.map((kind, index) => readOnly ? sticker(kind) : h('button', { type: 'button', 'aria-label': `${STICKERS[kind]} 떼기`, title: '누르면 떼어져요', onclick: () => { picked.splice(index, 1); dress(); area.focus(); } }, sticker(kind))));
   }
   /** 빈칸을 골라 두어 바로 덮어 쓰게 한다. */
   function fillBlank(from) { const at = area.value.indexOf('__', from); area.focus(); if (at < 0) return; let end = at; while (area.value[end] === '_') end += 1; area.setSelectionRange(at, end); }
@@ -489,7 +505,7 @@ function write(id, to, note, teaches, sequence = false) {
     h('p', {}, h('span', { className: 'small' }, '아쉬운 글'), h('br'), '고마워. 앞으로도 친하게 지내자.'), h('p', {}, h('span', { className: 'small' }, '마음이 전해지는 글'), h('br'), SAMPLE));
   const form = h('form', { onsubmit: event => {
     event.preventDefault();
-    if (area.readOnly) return;
+    if (readOnly || sending) return;
     const size = lengthOf(area.value);
     if (!size || size > most) { error.textContent = size ? `${most}자까지 쓸 수 있어요. ${size - most}자를 줄여 주세요.` : '글을 써 주세요.'; area.focus(); return; }
     if (signer && !signer.value.trim()) { error.textContent = '이름을 적어 주세요.'; signer.focus(); return; }
@@ -499,16 +515,17 @@ function write(id, to, note, teaches, sequence = false) {
       nudge.hidden = false; nudge.replaceChildren(h('p', {}, ADVICE[found[0]]), h('div', { className: 'actions' }, button('이대로 저장', () => { agreed = area.value; form.requestSubmit(); }), button('더 써 볼게요', () => { nudge.hidden = true; area.focus(); }, 'soft')));
       nudge.scrollIntoView({ block: 'nearest' }); nudge.querySelector('.soft').focus(); return;
     }
-    void send(save, '/note', { to: to.id, body: area.value, color, ...(decorates ? { stickers: picked } : {}), ...(signer ? { name: signer.value.trim() } : {}) }, teaches ? '저장했어요.' : kin ? (shown.board.hidden ? `${TALES[style.gift].saved} 열리는 날 모두에게 보여요.` : '글을 붙였어요. 이 링크로 들어온 모두가 볼 수 있어요.') : `${TALES[style.gift].saved} 선생님이 확인하면 전해져요.`);
+    void send(save, '/note', { to: to.id, ...(!kin && !teaches && rules.round && (sequence || !rules.free) ? { sequence: true } : {}), ...(shown.guest && roundId ? { roundId } : {}), body: area.value, color, ...(decorates ? { stickers: picked } : {}), ...(signer ? { name: signer.value.trim() } : {}) }, teaches ? '저장했어요.' : kin ? (shown.board.hidden ? `${TALES[style.gift].saved} 열리는 날 모두에게 보여요.` : '글을 붙였어요. 이 링크로 들어온 모두가 볼 수 있어요.') : `${TALES[style.gift].saved} 선생님이 확인하면 전해져요.`);
   } }, note?.status === 'returned' && h('p', { className: 'tip' }, '선생님이 다시 써 달라고 했어요. 친구가 읽고 기분 좋을 말로 고쳐 보세요.'),
-  sequence && h('p', { className: 'small' }, '순서대로 쓰기 · ' + (position.length - pending + 1) + ' / ' + position.length + (pending === 1 ? '명 · 마지막 친구예요.' : '명 · 제출하면 다음 친구로 넘어가요.')),
-  signer && h('label', { htmlFor: 'f-name' }, guestSelf && !kin ? '내 번호' : '내 이름'), signer, h('div', { className: 'desk' }, h('div', { className: 'writing' }, h('label', { htmlFor: 'f-body', className: 'hidden' }, '전하고 싶은 말'), sheet, left, nudge, guide),
-    h('div', { className: 'tools' }, h('fieldset', { className: 'papers pick' }, h('legend', {}, '종이 고르기'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; dress(); } })))),
+  readOnly && h('p', { className: 'small' }, '선생님이 수정을 꺼 두셨어요. 이 글은 읽거나 삭제할 수 있어요.'),
+  sequence && rules.progress && h('p', { className: 'small' }, '순서대로 쓰기 · ' + (position.length - pending + 1) + ' / ' + position.length + (pending === 1 ? '명 · 마지막 친구예요.' : '명 · 제출하면 다음 친구로 넘어가요.')),
+  signer && h('label', { htmlFor: 'f-name' }, guestSelf && !kin ? '내 번호' : '내 이름'), signer, h('div', { className: 'desk' }, h('div', { className: 'writing' }, h('label', { htmlFor: 'f-body', className: 'hidden' }, '전하고 싶은 말'), sheet, left, nudge, !readOnly && (teaches || rules.hints) && guide),
+    !readOnly && h('div', { className: 'tools' }, h('fieldset', { className: 'papers pick' }, h('legend', {}, '종이 고르기'), COLORS.map((name, index) => h('label', { className: `c${index}`, title: name }, h('input', { type: 'radio', name: 'color', checked: index === color, 'aria-label': name, onchange: () => { color = index; dress(); } })))),
       decorates && h('div', { className: 'tray', role: 'group', 'aria-label': '스티커 붙이기' }, h('p', {}, `스티커 붙이기 (${STICKER_MAX}개까지)`), STICKERS.map((name, kind) => h('button', { type: 'button', title: name, 'aria-label': `${name} 붙이기`, onclick: () => { if (picked.length < STICKER_MAX) { picked.push(kind); dress(); } else error.textContent = `스티커는 ${STICKER_MAX}개까지 붙일 수 있어요. 종이에 붙인 것을 누르면 떼어져요.`; } }, sticker(kind)))),
-      ideas)),
-  error, h('div', { className: 'actions' }, note && button('지우기', event => { const target = event.currentTarget; if (confirm('이 글을 지울까요?')) void send(target, '/erase', { to: to.id }, '지웠어요.'); }, 'quiet'), button(sequence ? '자유 쓰기' : '닫기', () => leave(), 'plain'), save));
+      (teaches || kin || rules.hints) && ideas)),
+  error, h('div', { className: 'actions' }, note && (kin || teaches || rules.erase) && button('지우기', event => { const target = event.currentTarget; if (confirm('이 글을 지울까요?')) void send(target, '/erase', { to: to.id }, '지웠어요.'); }, 'quiet'), button(sequence && rules.free ? '자유 쓰기' : '닫기', () => leave(), 'plain'), !readOnly && save));
   const changed = () => area.value.trim() !== saved.trim() || color !== first || picked.join() !== begun;
-  const leave = () => { if (area.readOnly) return; if (!changed() || confirm('저장하지 않은 글이 있어요. 닫을까요?')) box.close(); };
+  const leave = () => { if (sending) return; if (!changed() || confirm('저장하지 않은 글이 있어요. 닫을까요?')) box.close(); };
   const box = dialog(kin ? (note ? '내 글 고치기' : '글 쓰기') : `${label(to)}에게`, form);
   box.addEventListener('cancel', event => { event.preventDefault(); leave(); });
   box.keep = changed; box.classList.add('wide'); dress(); suggest(); count(); area.focus();

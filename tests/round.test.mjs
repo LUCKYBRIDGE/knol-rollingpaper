@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextLetter, roundOrder, writingRecord } from '../docs/core.mjs';
+import { nextLetter, roundOrder, writingRecord, writingRules } from '../docs/core.mjs';
 
 const roster = Array.from({length:22}, (_,i) => ({id:'s'+(i+1),number:i+1}));
 test('22명 모두 다음 번호부터 한 바퀴, 어느 차례에 멈춰도 받는 사람이 겹치지 않는다', () => {
@@ -29,4 +29,15 @@ test('계정별 수신 번호는 교사와 비회원 글을 제외하고 간편 
     {from:null,to:'s3',status:'approved'}, {from:'s1',to:'s4',status:'returned'}];
   assert.deepEqual(writingRecord({},people,people[0],notes),{approved:[],waiting:[people[1]],returned:[people[3]],missing:[people[2]]});
   assert.deepEqual(writingRecord({quickSize:4},people,people[0],notes).approved,[people[2]]);
+});
+
+test('기존 활동은 두 방식을 허용하고 교사의 표시 및 수정 권한은 서로 독립적이다', () => {
+  assert.deepEqual(writingRules({kind:'each'}),{round:true,free:true,edit:true,erase:true,hints:true,progress:true});
+  const options={mode:'round',allowEdit:false,showHints:false,showProgress:false};
+  assert.deepEqual(writingRules({kind:'each',options}),{round:true,free:false,edit:false,erase:true,hints:false,progress:false});
+  assert.deepEqual(writingRules({kind:'each',options:{mode:'free',allowErase:false}}),{round:false,free:true,edit:true,erase:false,hints:true,progress:true});
+  for (const kind of ['class','some']) {
+    assert.equal(writingRules({kind,options}).round,false);
+    assert.equal(writingRules({kind,options}).free,true);
+  }
 });

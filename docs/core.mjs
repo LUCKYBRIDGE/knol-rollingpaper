@@ -223,7 +223,15 @@ export function pickFriend(students, random = Math.random) {
   const left = students.filter(student => !student.note);
   return left.length ? left[Math.floor(random() * left.length)] : null;
 }
+export function writingRules(board) {
+  const { mode, allowEdit, allowErase, showHints, showProgress } = lookOf(board);
+  const each = board.kind === 'each';
+  return { round: each && mode !== 'free', free: !each || mode !== 'round',
+    edit: allowEdit !== false, erase: allowErase !== false, hints: showHints !== false, progress: showProgress !== false };
+}
 const MESSAGES = {
+  WRITING_MODE: '쓰기 순서가 바뀌었어요. 글을 복사해 두고 활동을 다시 열어 주세요.',
+  EDIT_DISABLED: '선생님이 보낸 글 수정을 꺼 두셨어요.', ERASE_DISABLED: '선생님이 보낸 글 삭제를 꺼 두셨어요.',
   OFFLINE: '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', SERVER_BUSY: '지금 쓰는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.',
   RATE_LIMITED: '너무 빨리 여러 번 눌렀어요. 잠시 뒤 다시 눌러 주세요.', SESSION_REQUIRED: '로그인이 끝났어요. 다시 로그인하면 이어서 할 수 있어요.',
   PERSON_CHANGED: '다른 사람이 로그인했어요. 다시 로그인해 주세요.', BOARD_OPEN: '이미 공개되어 이제 쓰거나 고칠 수 없어요.',

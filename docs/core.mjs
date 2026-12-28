@@ -230,6 +230,10 @@ export function writingRules(board) {
     edit: allowEdit !== false, erase: allowErase !== false, hints: showHints !== false, progress: showProgress !== false };
 }
 const MESSAGES = {
+  CARD_INVALID: '카드가 맞지 않거나 기간이 끝났어요. 내 번호와 열람번호 또는 최신 카드를 확인해 주세요.',
+  CARD_LOCKED: '열람번호를 여러 번 잘못 입력했어요. 10분 후에 다시 시도하거나 개인 QR을 찍어 주세요.',
+  CARD_NOT_OPEN: '아직 공개 전이에요. 선생님이 공개하면 이 카드를 다시 열어 주세요.',
+  CARDS_UNAVAILABLE: '이 활동에서는 열람 카드를 만들 수 없어요.',
   WRITING_MODE: '쓰기 순서가 바뀌었어요. 글을 복사해 두고 활동을 다시 열어 주세요.',
   EDIT_DISABLED: '선생님이 보낸 글 수정을 꺼 두셨어요.', ERASE_DISABLED: '선생님이 보낸 글 삭제를 꺼 두셨어요.',
   OFFLINE: '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', SERVER_BUSY: '지금 쓰는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.',
@@ -260,8 +264,12 @@ export function nextLetter(students, self) {
 }
 
 /** 교사 전용. 비회원이 적은 이름을 학생 계정의 실적으로 합치지 않는다. */
+export function authoredNotes(board, writer, notes) {
+  return notes.filter(n => board.quickSize ? n.guest === writer.number + '번' : n.from === writer.id);
+}
+
 export function writingRecord(board, people, writer, notes) {
-  const sent = notes.filter(n => board.quickSize ? n.guest === writer.number + '번' : n.from === writer.id);
+  const sent = authoredNotes(board, writer, notes);
   const rows = { approved: [], waiting: [], returned: [], missing: [] };
   for (const person of people) {
     if (person.id === writer.id) continue;

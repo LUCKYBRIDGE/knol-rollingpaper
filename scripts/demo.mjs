@@ -6,6 +6,7 @@
 //   /family    가족 롤링페이퍼             /surprise 열린 깜짝 편지(/surprise/later 열리기 전)   /manage 만든 사람의 관리   /member 일반 계정의 목록   /march 3월의 선생님
 //   /replaced  다른 기기에서 로그인해 로그아웃된 학생
 //   /welcome   로그인 전 소개                 /home     학생: 목록            NOTES=30 PORT=… HAND=round(serif, plain) 으로 바꿀 수 있다
+import { randomBytes, randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -98,7 +99,32 @@ Object.assign(papers.get('cccccccc-cccc-4ccc-8ccc-000000000005'), { expiresAt: A
 /** 3월의 선생님에게는 보관을 신청하지 않은 종이가 곧 지워진다. */
 const season = (board, role) => ({ expiresAt: board.expiresAt ?? APRIL, keep: board.keep?.undo ? board.keep : { can: role === 'march', undo: false } });
 const linked = token => [...boards.values()].find(one => one.board.link === token);
+// 로컬 시연 데이터만 메모리에 보관한다. 실제 접근 확인과 시도 제한은 서버 통합 테스트에서 검사한다.
+function demoCards(one, replace) {
+  const used = new Set((one.cards ?? []).map(c => c.pin));
+  one.cards = receivers(one.board).map(({number:seat},index) => {
+    if (one.cards?.[index] && seat !== replace) return one.cards[index];
+    let pin;
+    do { pin = String(randomInt(1000000)).padStart(6, '0'); } while (used.has(pin));
+    used.add(pin);
+    return {seat, pin, qr: randomBytes(20).toString('base64url')};
+  });
+  one.board.cardsReady = true;
+  return {cards: one.cards};
+}
+function demoRead(body) {
+  for (const {board, notes, cards} of boards.values()) {
+    const card = cards?.find(c => body.qr ? c.qr === body.qr : board.link && board.link === body.link && body.seat === c.seat && c.pin === body.pin);
+    if (!card) continue;
+    if (!board.open) return {failure:'CARD_NOT_OPEN'};
+    const {title, options, named} = board;
+    return {board:{title,options,named,open:true,kind:'each'},seat:card.seat,
+      received:notes.filter(n=>n.to==='seat:'+card.seat && n.status==='approved').map(n=>({body:n.body,color:n.color,stickers:n.stickers,...day(n,board),...(named?{by:n.guest}:{})}))};
+  }
+  return {failure:'CARD_INVALID'};
+}
 function answer(path, body, role) {
+  if (path === '/read-card' && body) return demoRead(body);
   if (/^\/(papers|family)/.test(path)) return family(path, body, role);
   const visit = /^\/guest\/([\w-]{22})(\/note)?$/.exec(path);
   if (visit) {
@@ -112,6 +138,7 @@ function answer(path, body, role) {
   if (path === '/boards' && body) { boards.set(body.id, { board: { id: body.id, quickSize: body.quickSize, title: body.title, guidance: body.guidance, open: false, opensAt: body.opensAt, kind: body.kind ?? 'each', targets: body.targets ?? [], auto: body.auto, named: body.named, link: body.guest ? body.id.replaceAll('-', '').slice(0,22) : null, options: { ...LOOK, ...body.options } }, notes: [] }); return {}; }
   if (path === '/boards') return { boards: [...boards.values()].filter(one => teaches || !one.board.quickSize).reverse().map(one => ({ ...row(one, teaches), ...(teaches ? season(one.board, role) : {}) })), teaches, className: '5학년 1반', ...(teaches ? { students } : {}) };
   const [, , id, action] = path.split('/'), one = boards.get(id); if (!one || (!teaches && one.board.quickSize)) return null;
+  if (action === 'cards' && teaches && one.board.quickSize && body) return demoCards(one, body.replace);
   if (action === 'update') { const { guest, options, ...rest } = body; Object.assign(one.board.options, options); Object.assign(one.board, rest, { open: false }); if (guest !== undefined) one.board.link = guest ? one.board.link ?? 'demo-link-demo-link-00' : null; }
   if (action === 'lock') one.board.locked = body.locked;
   if (action === 'keep') Object.assign(one.board, { expiresAt: APRIL + (body.keep ? 366 * DAY : 0), keep: { can: !body.keep, undo: body.keep } });
@@ -140,7 +167,7 @@ createServer(async (request, response) => {
       if (data?.failure) { response.writeHead(409, { 'Content-Type': 'application/json' }); return response.end(JSON.stringify({ success: false, error: { code: data.failure } })); }
       response.writeHead(data ? 200 : 404, { 'Content-Type': 'application/json' }); return response.end(JSON.stringify(data ? { success: true, data } : { success: false, error: { code: 'BOARD_NOT_FOUND' } }));
     }
-    if (DOORS[path]) { const [who, hash] = DOORS[path]; response.writeHead(200, { 'Content-Type': TYPES['.html'], 'Set-Cookie': `demo=${who}; Path=/` }); return response.end(`<!doctype html><script>localStorage.setItem('rolling-story-origin',location.origin);sessionStorage.clear();location.replace('/index.html${hash}')</script>`); }
+    if (DOORS[path]) { const [who, hash] = DOORS[path]; response.writeHead(200, { 'Content-Type': TYPES['.html'], 'Set-Cookie': `demo=${who}; Path=/` }); return response.end(`<!doctype html><script>localStorage.setItem('rolling-story-origin',location.origin);sessionStorage.clear();location.replace('/index.html'+(location.hash.startsWith('#/r/')?location.hash:'${hash}'))</script>`); }
     const file = join(root, normalize(path)); if (!file.startsWith(root)) throw new Error('outside');
     const content = await readFile(file); response.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); response.end(content);
   } catch { if (!response.headersSent) response.writeHead(404); response.end(); }

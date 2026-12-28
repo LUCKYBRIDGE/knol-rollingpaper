@@ -31,9 +31,9 @@ vec3 wall(vec2 p){
   // 별똥별.
   float run = clamp(uShoot / .9, 0., 1.); vec2 w = p - (vec2(-1.2, 5.) + vec2(5.2, -2.3) * run), way = normalize(vec2(5.2, -2.3)); float along = dot(w, -way), off = abs(w.x * way.y - w.y * way.x); sky += vec3(1., .95, .85) * step(0., along) * exp(-along * 1.7) * exp(-off * off * 2600.) * sin(run * 3.1416) * 1.3;
   sky = pow(sky, vec3(1.55)) * 1.06;
-  vec3 dawn = mix(vec3(.95, .60, .42), vec3(.34, .36, .62), smoothstep(4.4, 10.6, p.y + .5 * fbm(p * .5))), page = vec3(.925, .87, .78) + .02 * fbm(p * 1.3);
-  vec3 rose = mix(vec3(.40, .20, .36), vec3(.08, .10, .30), smoothstep(4.4, 10.6, p.y)); sky = mix(sky, rose + sky * .35, smoothstep(0., .3, uPale));
-  return mix(mix(sky, dawn, smoothstep(.18, .62, uPale)), page, smoothstep(.45, 1., uPale));
+  // 별이 종이로 풀리는 동안 은하수를 남기고, 족자의 실제 색은 아래 화면에서 비쳐 올라온다.
+  vec3 horizon = mix(vec3(.31, .15, .28), vec3(.06, .08, .21), smoothstep(4.4, 10.6, p.y));
+  return mix(sky, sky * .46 + horizon, smoothstep(.0, .86, uPale));
 }`;
 
 /** 달빛 아래 산줄기 한 겹. 멀수록 하늘빛에 잠겨 옅고, 골짜기마다 안개가 고인다. 가까운 산에는 전나무 숲이 선다. */
@@ -60,16 +60,72 @@ function hill({ tone, mist, z, high, seed, rough, fir = 0, town = false }, time)
   mesh.position.set(0, high - 3.1, z); return mesh;
 }
 
-/** 별이 떠 있을 자리(가운데가 0,0). 여섯 개부터는 하트 별자리가 되고, 많으면 안쪽에 작은 하트가 하나 더 생긴다. 0번이 가장 밝은 별이다. */
-export function constellation(count, random) {
-  const heart = (t, k) => [1.3 * k * Math.sin(t) ** 3, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16 * 1.3 * k + .2], few = [[0, .75], [.62, .25], [-.1, -.2], [.55, -.75], [-.55, -.95]], outer = Math.min(count, 20), at = [], links = [];
-  const ring = (n, k, from) => { // 곡선을 따라 고른 간격으로 놓는다.
-    const line = Array.from({ length: 241 }, (_, i) => heart(i / 240 * Math.PI * 2, k)), far = [0]; for (let i = 1; i <= 240; i += 1) far.push(far[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
-    for (let i = 0; i < n; i += 1) { const want = far[240] * i / n; at.push(line[far.findIndex(d => d >= want)]); links.push([from + i, from + (i + 1) % n]); }
+// 마지막 종이가 제자리를 떠난 다음 배경을 걷는다. .44부터는 이미 글 위치를 알고 있어야 한다.
+// 열기와 다시 보기, 영상이 같은 시간을 쓰므로 되감아도 글과 장식의 순서가 보존된다.
+export function letterTiming(count, first, interval, spread, pause = 0) {
+  const gap = Math.min(interval, spread / Math.max(1, count - 1));
+  const leave = order => first + order * gap;
+  const rise = leave(Math.max(0, count - 1)) + .58;
+  const clear = rise + .52, unfold = order => rise + .83 + pause + order * gap * .72;
+  const progress = (seconds, order) => {
+    const age = seconds - leave(order), open = seconds - unfold(order);
+    if (age < .86) return .32 * age / .86;
+    if (open < 0) return .32 + .12 * (age - .86) / (unfold(order) - leave(order) - .86);
+    return .44 + .56 * open / 2.05;
   };
-  if (count < 6) { for (let i = 0; i < count; i += 1) { at.push(few[i]); if (i) links.push([i - 1, i]); } } else { ring(outer, 1, 0); if (count > outer) ring(count - outer, .52, outer); }
+  return { leave, rise, clear, progress, end: unfold(Math.max(0, count - 1)) + 2.75 };
+}
+
+export const starTiming = count => letterTiming(count, .94, .29, 1.97, 1.18);
+
+/** 밝은 첫 별에서 출발한 빛이 다음 별에 닿으면 앞선 점선부터 걷힌다. */
+export function linkLight(age, fraction) {
+  const pulse = Math.max(0, 1 - Math.abs(age + .34 - fraction * .44) / .19);
+  return Math.min(1, Math.max(0, (.20 - age) / .28)) * (.82 + pulse * 2.4);
+}
+
+/** 0번은 당길 수 있는 별. 작은 별자리는 지그재그로, 여섯 장부터는 하트의 둘레를 따라 놓는다. */
+export function constellation(count, random) {
+  const few = [[0, .48], [.77, -.16], [-.28, -.63], [-1.04, .08], [-.62, .81]];
+  const at = [], links = [], rows = Math.max(1, Math.ceil(Math.sqrt(count / 18)));
+  if (count < 6) {
+    for (let i = 0; i < count; i++) {
+      at.push(count === 1 ? [0, .12] : few[i]);
+      if (i) links.push([i - 1, i]);
+    }
+  } else {
+    // 호 길이로 보간하여 꼭짓점에도 간격을 둔다. 안쪽 고리에는 둘레에 비례해 더 적은 별을 놓는다.
+    // 하트의 오목한 곳과 아래 꼭짓점에 각도를 주어 양쪽 별이 겹치지 않게 한다.
+    const path = [], distance = [0], samples = 256;
+    const cubic = (a, b, c, d, t) => a * (1 - t) ** 3 + 3 * t * (1 - t) * (b * (1 - t) + c * t) + d * t ** 3;
+    for (let i = 0; i <= samples; i++) {
+      const part = 4 * Math.min(i, samples - i) / samples, t = part < 1 ? part : part - 1;
+      const x = (i > samples / 2 ? -1 : 1) * (part < 1 ? cubic(0, .48, 1.29, 1.29, t) : cubic(1.29, 1.29, .55, 0, t));
+      const y = part < 1 ? cubic(.53, 1.41, 1.14, .46, t) : cubic(.46, -.18, -.66, -1.13, t);
+      path.push([x, y]);
+      if (i) distance.push(distance[i - 1] + Math.hypot(x - path[i - 1][0], y - path[i - 1][1]));
+    }
+    for (let row = rows; row > 0; row--) {
+      const first = at.length, n = Math.round((count - first) * 2 / (row + 1));
+      const radius = row / rows;
+      let j = 1;
+      for (let k = 0; k < n; k++) {
+        const along = distance[samples] * k / n;
+        while (j < samples && distance[j] < along) j++;
+        const part = (along - distance[j - 1]) / (distance[j] - distance[j - 1]);
+        const [x, y] = path[j - 1].map((v, axis) => v + (path[j][axis] - v) * part);
+        at.push([radius * x, radius * (y + .13) - .13]);
+        if (n > 2) links.push([first + k, first + (k + 1) % n]);
+      }
+    }
+  }
   const Z = new Vector3(0, 0, 1), face = new Vector3();
-  return { links: count > outer + 1 || count === outer ? links : links.filter(([a, b]) => a !== b), places: at.map(([x, y], i) => ({ at: new Vector3(x + (random() - .5) * (i ? .07 : 0), y + (random() - .5) * .07, -1.6 + (random() - .5) * .5), rest: new Quaternion().setFromUnitVectors(Z, face.set((random() - .5) * .5, (random() - .5) * .5, 1).normalize()).multiply(new Quaternion().setFromAxisAngle(Z, Math.PI + (random() - .5) * .5)) })) };
+  const size = Math.min(.43, .53 / rows, 2.48 * (rows + 1) / Math.max(1, count));
+  return { links, places: at.map(([x, y], i) => ({
+    size: size * (i ? 1 : 1.24),
+    at: new Vector3(x, y, -1.52 + (random() - .5) * size * .46),
+    rest: new Quaternion().setFromUnitVectors(Z, face.set((random() - .5) * .36, (random() - .5) * .36, 1).normalize()).multiply(new Quaternion().setFromAxisAngle(Z, Math.PI + (random() - .5) * .38)),
+  })) };
 }
 
 /** 빛점 여럿을 한 번에 그린다. kind 1 은 십자로 번지는 빛무리, 0 은 작은 반짝임. */
@@ -100,6 +156,19 @@ export function makeNight({ time, count, links }) {
   return { land, lights, TAIL,
     halo(i, p, size, glow, tone) { put(i, p, size, glow, 1, tone); },
     tail(i, j, p, glow, tone) { put(count + i * TAIL + j, p, .05 * (1 - j / TAIL) + .012, glow * (1 - j / TAIL), 0, tone); },
-    /** 별자리 점선. at 은 별들의 지금 자리다. */
-    join(at, glow) { links.forEach(([a, b], k) => { for (let j = 0; j < DOTS; j += 1) put(count * (1 + TAIL) + k * DOTS + j, mid.lerpVectors(at[a], at[b], .17 + .66 * j / (DOTS - 1)), .026, glow * .8, 0, white); }); } };
+    join(at, glow, ages) {
+      links.forEach(([a, b], k) => {
+        const age = Math.max(ages[a], ages[b]);
+        if (age >= .2) {
+          for (let j = 0; j < DOTS; j++) put(count * (1 + TAIL) + k * DOTS + j, at[a], 0, 0, 0, white);
+          return;
+        }
+        const span = Math.min(1, at[a].distanceTo(at[b]) / .8);
+        for (let j = 0; j < DOTS; j++) {
+          const f = j / (DOTS - 1), light = linkLight(age, f);
+          put(count * (1 + TAIL) + k * DOTS + j, mid.lerpVectors(at[a], at[b], .21 + .58 * f),
+            (.038 + .012 * light) * span, glow * light, 0, white);
+        }
+      });
+    } };
 }

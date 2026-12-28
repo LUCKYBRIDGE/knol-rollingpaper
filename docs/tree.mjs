@@ -1,7 +1,7 @@
 // 크리스마스 트리. 전나무 가지·전구·화분·선물 상자와 눈 내리는 창을 모두 코드로 만든다(사진과 모델 파일이 없다).
 // 걸린 장식은 글마다 하나씩이고 crane.mjs 의 종이별·종이꽃·주름 종이공이다. 처음에는 반짝이는 진짜 장식처럼 보인다.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector2, Vector3 } from './vendor/three.mjs';
-import { NOISE, sparks } from './night.mjs';
+import { NOISE, sparks, letterTiming } from './night.mjs';
 
 const TAU = Math.PI * 2, Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 /** 바닥 0, 꼭대기 1 에서 나무의 높이와 폭. */
@@ -48,14 +48,25 @@ function twigShape() {
   const shape = new BufferGeometry(); shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('color', new BufferAttribute(new Float32Array(tint), 3)); shape.computeVertexNormals(); return shape;
 }
 
-/** 장식이 걸릴 자리. 0번은 꼭대기의 별이고, 나머지는 앞에서 보이는 쪽에 나선으로 고르게 건다. */
+export const treeTiming = count => letterTiming(count, .86, .29, 1.85);
+
+/** 꼭대기 별도 한 장이다. 윗단부터 아래로 한 줄씩 넓혀 잎 앞에 단다. */
 export function hang(count, random) {
-  const kinds = ['ball', 'flower', 'ball', 'star'], size = Math.min(.46, Math.max(.31, 1.55 / Math.sqrt(Math.max(count, 4)))), face = new Vector3(), places = [];
-  for (let i = 0; i < count; i += 1) {
-    if (!i) { places.push({ kind: 'star', size: .66, at: new Vector3(0, tall(1) + .27, .04), rest: new Quaternion().setFromAxisAngle(Z, Math.PI) }); continue; }
-    const t = (i - .5) / (count - 1), h = .09 + .76 * (1 - Math.sqrt(1 - t)), kind = kinds[(i - 1) % 4], sweep = ((i * .618034) % 1 * 2 - 1) * 1.12 + (random() - .5) * .1, r = wide(h) + .05;
-    const at = new Vector3(Math.sin(sweep) * r, tall(h) - .04 + (random() - .5) * .05, Math.cos(sweep) * r + .06); face.set(Math.sin(sweep) * .75, .06, Math.cos(sweep) + .25).normalize();
-    places.push({ kind, size: size * (kind === 'flower' ? .80 : 1), at, rest: new Quaternion().setFromUnitVectors(Z, face).multiply(new Quaternion().setFromAxisAngle(Z, (kind === 'star' ? Math.PI : 0) + (random() - .5) * .3)) });
+  const places = [], face = new Vector3(), kinds = ['ball', 'flower', 'star', 'ball', 'star', 'flower'];
+  if (!count) return { places };
+  places.push({ kind: 'star', size: .64, at: new Vector3(0, tall(1) + .27, .04), rest: new Quaternion().setFromAxisAngle(Z, Math.PI) });
+  const n = count - 1, rows = Math.max(1, Math.round((Math.sqrt(8 * n + 1) - 1) / 2));
+  const size = Math.min(.51, 1.20 / Math.sqrt(Math.max(n, 1)));
+  for (let row = 0; row < rows; row++) {
+    const end = Math.round(n * (row + 1) * (row + 2) / (rows * (rows + 1)));
+    const many = end - places.length + 1, h = rows === 1 ? .44 : .76 - .63 * row / (rows - 1);
+    for (let k = 0; k < many; k++) {
+      const col = many === 1 ? 0 : k * 2 / (many - 1) - 1, kind = kinds[(places.length - 1) % kinds.length];
+      const r = wide(h) + .10, x = r * col * (many === 2 ? .59 : .79), z = Math.sqrt(r * r - x * x);
+      const at = new Vector3(x, tall(h) + .09 * col * col + (random() - .5) * .04, z + .10);
+      face.set(.42 * x, .09, 1).normalize();
+      places.push({ kind, size: size * (kind === 'flower' ? .81 : 1), at, rest: new Quaternion().setFromUnitVectors(Z, face).multiply(new Quaternion().setFromAxisAngle(Z, (kind === 'star' ? Math.PI : 0) + (random() - .5) * .26)) });
+    }
   }
   return { places };
 }
@@ -94,6 +105,13 @@ export function makeTree({ random, places }) {
   // 장식을 건 금빛 고리. 장식이 떠난 뒤에도 가지에 남는다.
   const hooks = new InstancedMesh(new TorusGeometry(.030, .0065, 6, 18), new MeshStandardMaterial({ color: '#e2b650', metalness: .8, roughness: .3 }), Math.max(1, count)); hooks.count = Math.max(0, count - 1); hooks.frustumCulled = false;
   places.slice(1).forEach((place, i) => hooks.setMatrixAt(i, matrix.compose(at.copy(place.at).add(way.set(0, place.size * (place.kind === 'ball' ? .43 : .47), 0)), turn.identity(), scale.setScalar(1)))); group.add(hooks);
+  const threads = new InstancedMesh(new CylinderGeometry(.006, .006, 1, 5), hooks.material, Math.max(1, count - 1));
+  threads.count = hooks.count; threads.frustumCulled = false;
+  places.slice(1).forEach((place, i) => {
+    const length = place.size * .36;
+    threads.setMatrixAt(i, matrix.compose(at.copy(place.at).add(way.set(0, place.size * .64, -.035)), turn.setFromAxisAngle(new Vector3(1, 0, 0), -.46), scale.set(1, length, 1)));
+  });
+  group.add(threads);
   const bulbs = Array.from({ length: BULBS }, (_, i) => { const h = .02 + .95 * (i / BULBS) ** .85, a = i * .52, r = wide(h) + .015; return { at: new Vector3(Math.cos(a) * r, tall(h) + .05 * Math.sin(i * 2.1), Math.sin(a) * r), beat: random() * TAU, warm: i % 6 === 3 ? [1, .52, .38] : [1, .76, .40] }; });
   // 전구를 잇는 가는 전선은 잎에 묻혀 보이지 않는다. 빛만 그린다.
   const lights = sparks(BULBS + count * (1 + TAIL)); let swing = 0;

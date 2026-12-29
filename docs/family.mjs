@@ -79,8 +79,9 @@ export function makeFamily(kit) {
   }
 
   // ── 만들기 ─────────────────────────────
-  function create(policy) {
-    kit.settings(null, { name: '새 개인 롤링페이퍼', policy, async save(id, input) {
+  const policyFor = data => data.limit === 30 ? '학급 활동과 개인 작품을 합해 30개까지 만들 수 있어요. 학년도가 끝난 뒤 4월 1일에 서버에서 자동 삭제돼요.' : '일반 계정은 2개까지 보관해요. 새 작품은 만든 시점부터, 기존 작품은 새 보관 기준이 적용된 시점부터 14일 뒤에 자동 삭제돼요.';
+  function create(data, draft = null) {
+    kit.settings(null, { name: '새 개인 롤링페이퍼', policy: policyFor(data), draft, async save(id, input) {
       await call('/papers', { id, ...input });
       location.hash = '#/p/' + id;
       return '만들었어요. 함께 쓸 사람에게 링크를 보내 주세요.';
@@ -133,12 +134,19 @@ export function makeFamily(kit) {
   const card = (one, href, detail) => h('li', {}, h('a', { href }, artOf(lookOf(one).gift, 'sealed', ribbonOf(one.id)), h('span', { className: 'info' }, one.hidden && h('span', { className: 'badge' }, '깜짝 편지'), h('strong', {}, one.title), h('span', { className: 'small' }, detail))));
   /** 로그인 없이 이 기기에서 만든 종이. */
   const local = () => { const list = made(); return list.length > 0 && h('section', { className: 'shelf' }, h('h2', {}, '이 기기에서 만든 롤링페이퍼'), h('ul', { className: 'boards' }, list.map(one => card({ ...one, options: { gift: one.gift } }, `#/m/${one.id}.${one.key}`, ending(one))))); };
+  function teacherGuide() {
+    return h('details', { className: 'how' }, h('summary', {}, '교사 계정 업그레이드 방법'),
+      h('p', {}, '학급용 만들기 또는 선생님 등록하기를 눌러 평소 쓰는 계정으로 로그인하세요.'),
+      h('ol', {}, h('li', {}, h('b', {}, '카카오 연결'), ' — 같은 계정에 본인의 카카오를 연결하세요. 카카오로 가입했다면 이미 연결되어 있어요.'),
+        h('li', {}, h('b', {}, '교사 가입 코드 입력'), ' — 운영자에게 받은 교사 가입 코드를 교사 등록 창에 입력하고 등록하기를 누르세요. 학생용 학급 코드와 달라요.')),
+      h('p', {}, '등록 후 교사 페이지에서 학급을 만들고 학생을 등록하세요. 가족·친구용은 교사 등록 없이 만들 수 있어요.'));
+  }
   function shelf(data, teaches) {
-    const full = data.held >= data.limit, teacher = data.limit === 30;
-    const policy = teacher ? '학급 활동과 개인 작품을 합해 30개까지 만들 수 있어요. 학년도가 끝난 뒤 4월 1일에 서버에서 자동 삭제돼요.' : '일반 계정은 2개까지 보관해요. 새 작품은 만든 시점부터, 기존 작품은 새 보관 기준이 적용된 시점부터 14일 뒤에 자동 삭제돼요.';
+    const full = data.held >= data.limit;
+    const policy = policyFor(data);
     const soon = data.papers.filter(p => p.expiresAt && p.expiresAt - (data.now ?? Date.now()) <= 3 * 86400000);
     return h('section', { className: 'shelf' }, h('div', { className: 'head' }, h('div', {}, h(teaches ? 'h2' : 'h1', {}, (teaches ? '개인' : '내') + ' 롤링페이퍼 · ' + data.held + ' / ' + data.limit), h('p', { className: 'small' }, policy)),
-      h('div', { className: 'actions' }, !full && button('개인 롤링페이퍼 만들기', () => create(policy), teaches ? '' : 'primary'), kit.archive.picker())),
+      h('div', { className: 'actions' }, !full && button('개인 롤링페이퍼 만들기', () => create(data), teaches ? '' : 'primary'), kit.archive.picker())),
       data.papers.some(p => p.hidden && p.expiresAt && p.opensAt >= p.expiresAt) && h('p', { className: 'tip stop' }, '열리기 전에 삭제될 깜짝 편지가 있어요. 해당 작품의 공개 시간을 확인해 주세요.'),
       !teaches && soon.length > 0 && h('p', { className: 'tip stop' }, '3일 안에 지워지는 작품이 ' + soon.length + '개 있어요. 관리 화면에서 파일을 저장해 주세요.'),
       full && h('p', { className: 'tip' }, '보관함이 가득 찼어요. 새로 만들거나 이어 쓰려면 먼저 파일로 저장하고 기존 작품을 지워 주세요. 파일 감상은 언제든 가능해요.'),
@@ -150,7 +158,8 @@ export function makeFamily(kit) {
       const data = await call('/papers'); if (!fresh()) return;
       kit.shown(null); show(shelf(data, false), local(),
         data.limit === 30 && h('div', { className: 'actions' }, h('a', { href: storyOrigin() + '/class-desk?from=rolling', target: '_blank', rel: 'noopener noreferrer' }, '교사 페이지 · 학급 만들기 · 학생 관리')),
-        data.limit === 2 && h('section', { className: 'panel' }, h('h2', {}, '우리 반 롤링페이퍼를 만들고 싶다면'), h('p', { className: 'small' }, '선생님으로 등록하면 학생마다 받는 롤링페이퍼를 만들 수 있어요.'), h('div', { className: 'actions start' }, button('선생님 등록하기', () => kit.login(kit.start)))));
+        data.limit === 2 && h('section', { className: 'panel' }, h('h2', {}, '우리 반 롤링페이퍼를 만들고 싶다면'), h('p', { className: 'small' }, '교사 등록에는 카카오 연결과 교사 가입 코드가 모두 필요해요.'), teacherGuide(), h('div', { className: 'actions start' }, button('선생님 등록하기', () => kit.login(kit.start)))));
+      kit.continuePreview(data);
     } catch (error) { if (fresh()) kit.broken(error, () => home(name)); }
   }
   /** 3월에 선생님에게 알린다. 곧 지워지는 것이 없으면 아무것도 그리지 않는다. */
@@ -161,5 +170,5 @@ export function makeFamily(kit) {
       h('ul', { className: 'leaving' }, soon.map(([one, href, path]) => h('li', {}, h('strong', {}, one.title), h('span', { className: 'small' }, ending(one)), h('div', { className: 'actions' }, h('a', { className: 'btn', href }, '열어서 저장'), one.keep?.can && act('1년 더 보관', async () => { await call(path, { keep: true }); say('1년 더 보관할게요.'); await kit.start(); }, 'soft'))))));
   }
   const open = () => { const at = place(); if (!at) return kit.start(); return at.kind === 'family' ? visit(at.token) : manage(at); };
-  return { change, ending, home, keepPanel, leaving, local, open, shelf, name: () => read('rolling-name', ''), refresh: () => { if (!playing()) void open(); } };
+  return { teacherGuide, create, change, ending, home, keepPanel, leaving, local, open, shelf, name: () => read('rolling-name', ''), refresh: () => { if (!playing()) void open(); } };
 }

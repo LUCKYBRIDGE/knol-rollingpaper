@@ -1,3 +1,4 @@
+import { rememberPreview, takePreview } from './preview.mjs';
 import { archiveScreen } from './archive-screen.mjs';
 import { call, setPerson, storyOrigin } from './api.mjs';
 import { art, artOf, ribbonOf } from './art.mjs';
@@ -75,9 +76,11 @@ async function start() {
     if (mine !== turn) return;
     applySession(session);
     if (place()?.kind === 'own' && (me ?? member)) return family.open();
+    if (!location.hash || location.hash === '#/') preview ??= takePreview();
+    if (me?.role === 'student' && preview) { preview = null; say('개인 롤링페이퍼는 일반 계정이나 선생님 계정으로 만들 수 있어요.'); }
     if (member || (me?.role === 'teacher' && me.className === null)) return family.home();
     if (!me) return welcome(session.member === true, elsewhere(session));
-    await route();
+    await route(true);
   } catch (error) { if (mine === turn) broken(error, start); }
 }
 function broken(error, again) {
@@ -86,7 +89,8 @@ function broken(error, again) {
 }
 const guestToken = () => /^#\/g\/([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1] ?? null;
 const boardId = () => /^#\/b\/([a-f0-9-]{36})$/.exec(location.hash)?.[1] ?? null;
-async function route() {
+async function route(fromStart = false) {
+  if (!fromStart) preview = null;
   if (location.hash.startsWith('#/r/')) return scanCard();
   if (guestToken()) return visit();
   if (place() && (place().kind !== 'own' || me || member)) return family.open();
@@ -98,7 +102,7 @@ async function route() {
     // 가족 롤링페이퍼를 아직 모르는 서버에서도 우리 반 목록은 그대로 열린다.
     const [data, papers] = await Promise.all([call(id ? `/boards/${id}` : '/boards'), !id && me.role === 'teacher' ? call('/papers').catch(() => null) : null]);
     if (mine !== turn) return;
-    if (id) { drawBoard(data); if (entering && !data.teaches && data.board.kind === 'each') startRound(); } else drawHome(data, papers);
+    if (id) { drawBoard(data); if (entering && !data.teaches && data.board.kind === 'each') startRound(); } else { drawHome(data, papers); if (data.teaches) continuePreview(papers); }
   } catch (error) { if (mine === turn) broken(error, route); }
 }
 // 개인 QR은 주소의 # 뒤에서 한 번만 읽는다. 학생 번호만으로는 편지를 요청하지 않는다.
@@ -263,7 +267,7 @@ async function change(id, action, body, to) {
 }
 
 const SAMPLES = [['내가 넘어졌을 때 보건실까지 같이 가 줘서 고마워.', 1, [0, 12]], ['너는 모르는 걸 끝까지 설명해 주는 친구야!', 0], ['같이 줄넘기 연습해서 즐거웠어', 3, [2, 14]], ['네 그림 볼 때마다 기분이 좋아져.', 4], ['내년에도 같이 축구하자!', 2], ['발표할 때 웃어 줘서 용기가 났어.', 5, [8]]];
-const STEPS = [['sheets', '종이에 써요', '친구가 한 일을 떠올리며 써요. 친구에게는 누가 썼는지 보이지 않아요.'], ['crane', '종이학, 종이꽃, 종이별이 돼요', '선생님이 확인한 글은 유리병과 꽃다발에 담기거나, 밤하늘의 별이나 트리 장식이 돼요.'], ['sealed', '약속한 날 열어요', '접힌 종이가 날아와 한 장의 롤링페이퍼로 펼쳐져요.']];
+const STEPS = [['sheets', '종이에 써요', '가족·친구용은 적은 이름이 보여요. 학급용은 선생님이 이름 공개를 켠 경우에만 받는 친구에게 보여요.'], ['crane', '종이학, 종이꽃, 종이별이 돼요', '한 장씩 쓴 편지는 유리병과 꽃다발에 담기거나, 밤하늘의 별이나 트리 장식이 돼요.'], ['sealed', '약속한 날 열어요', '접힌 종이가 날아와 한 장의 롤링페이퍼로 펼쳐져요.']];
 /** 다른 기기에서 로그인해 로그아웃됐다는 안내. 닫으면 같은 일로는 다시 보이지 않는다. */
 const SEEN = 'rolling-signed-out-seen';
 let closedAt = 0;
@@ -278,15 +282,83 @@ function elsewhere(session) {
     } }, '닫기')));
   return bar;
 }
+let preview = null;
+function continuePreview(data) {
+  if (!preview || !data) return;
+  if (data.held >= data.limit) { preview = null; say('보관함이 가득 차서 새 롤링페이퍼를 만들 수 없어요.'); return; }
+  family.create(data, preview);
+  preview = null;
+}
+function previewLogin() {
+  if (!rememberPreview(preview)) say('이 탭에서 임시 저장을 할 수 없어요. 로그인 후 제목을 다시 입력해야 할 수 있어요.');
+  openLogin({ story: storyOrigin(), from: 'rolling', onClose: changed => {
+    takePreview();
+    if (changed) void start();
+  } });
+}
+function tryFamily(draft) {
+  const title = h('input', { id: 'try-title', maxLength: 40, required: true, value: draft?.title ?? '', placeholder: '예: 지우야, 생일 축하해!' });
+  const gifts = giftPicker(draft?.gift ?? FAMILY_LOOK.gift);
+  const form = h('form', { onsubmit: event => {
+    event.preventDefault();
+    if (!title.value.trim()) { title.setCustomValidity('제목을 써 주세요.'); title.reportValidity(); return; }
+    box.close();
+    showPreview({ title: title.value.trim(), gift: gifts.value });
+  } }, h('p', { className: 'small' }, '예시 편지로 먼저 살펴보세요. 로그인 전에는 서버에 저장되지 않아요.'),
+  h('label', { htmlFor: title.id }, '제목'), title, gifts.row,
+  h('div', { className: 'actions' }, button('취소', () => box.close(), 'plain'), h('button', { className: 'btn primary' }, '미리 보기')));
+  title.oninput = () => title.setCustomValidity('');
+  const box = dialog('가족·친구용 만들기', form);
+  title.focus();
+}
+function showPreview(draft) {
+  preview = draft;
+  const board = { id: crypto.randomUUID(), title: draft.title, options: { ...FAMILY_LOOK, gift: draft.gift }, open: true };
+  const notes = SAMPLES.map(([body, color, stickers], i) => ({ body, color, stickers, by: ['하늘', '봄', '바다', '유리', '별', '나래'][i] }));
+  setShown({ archive: true, board });
+  const play = () => gift({ id: board.id, board, title: board.title, who: '', received: notes,
+    exit: () => button('← 미리 보기', () => render(), 'plain'), after: render }, true);
+  function render(unroll = false) {
+    show(button('← 처음으로', () => { preview = null; void start(); }, 'plain'),
+      h('section', { className: 'next' }, artOf(draft.gift, 'sealed', ribbonOf(board.id)), h('div', {},
+        h('span', { className: 'badge' }, GIFTS[draft.gift][0] + ' · 미리 보기'), h('h1', {}, board.title),
+        h('p', { className: 'small' }, '제목과 연출만 이어져요. 아래 예시 편지는 새 종이에 들어가지 않아요.'),
+        h('div', { className: 'actions start' }, button('연출로 보기', play), button('다시 꾸미기', () => tryFamily(draft))),
+        button('로그인하고 만들기', previewLogin, 'primary'))), letters('', notes, unroll, board));
+    scrollTo(0, 0);
+  }
+  render();
+}
 function welcome(member, notice = null) {
   setShown(null);
+  account.hidden = false;
+  account.textContent = '로그인';
+  account.setAttribute('aria-label', '로그인');
+  if (preview) return showPreview(preview);
+  const personal = () => tryFamily();
+  const classroom = () => login(start);
+  const choose = () => {
+    const box = dialog('누구와 함께할까요?',
+      h('h3', {}, '가족·친구와 함께'), h('p', {}, '로그인 없이 제목과 선물 모양을 정하고 미리 볼 수 있어요.'),
+      button('가족·친구용 만들기', () => { box.close(); personal(); }, 'primary'),
+      h('h3', {}, '우리 반과 함께'), h('p', {}, '선생님 계정으로 로그인하세요. 교사 등록에는 카카오 연결과 교사 가입 코드가 필요해요.'),
+      button('학급용 만들기', () => { box.close(); classroom(); }), button('닫기', () => box.close(), 'plain'));
+  };
   show(notice, h('section', { className: 'hero' }, h('div', { className: 'pitch' }, h('h1', {}, '함께 쓰는', h('br'), '마음 한 장'),
-    h('p', { className: 'lead' }, '고마웠던 일, 친구가 잘하는 것. 직접 말하기 쑥스러웠던 말을 종이에 모아 한꺼번에 전해요.'),
+    h('p', { className: 'lead' }, '가족과 친구, 우리 반의 마음을 모아 특별한 선물로 전해 보세요.'),
     member && h('p', { className: 'tip' }, '다시 로그인해 주세요.'),
-    h('div', { className: 'actions start' }, button(member ? '선생님 등록하기' : '놀퀴즈 아이디로 로그인', () => login(start), 'dark big')),
-    h('p', { className: 'small' }, '학생은 선생님이 알려 준 학급 코드, 번호, 비밀번호로 들어와요.'))),
-  h('section', { className: 'next hundred' }, artOf('flower', 'sealed', 1), h('div', {}, h('h2', {}, '가족과 친구도 함께 써요'), h('p', {}, '만드는 사람만 로그인해요. 일반 계정은 2개까지 만들 수 있고, 14일 뒤 서버에서 자동 삭제돼요. 참여 링크로는 로그인 없이 쓸 수 있어요.'),
-    h('div', { className: 'actions start' }, button('선물 체험하기', archive.demo, 'primary'), archive.picker()))),
+    h('div', { className: 'actions start' }, button('롤링페이퍼 만들기', choose, 'primary big'), button('선물 체험하기', archive.demo)),
+    h('p', { className: 'small' }, '만들어 공유할 때 로그인해요. 초대 링크를 받은 사람은 로그인 없이 편지를 쓸 수 있어요.'),
+    archive.picker())),
+  h('h2', {}, '누구와 함께할까요?'),
+  h('section', { className: 'next' }, artOf('flower', 'sealed', 1), h('div', {}, h('h2', {}, '가족·친구와 함께'),
+    h('p', {}, '생일이나 기념일에 링크 하나로 마음을 모아요. 링크를 아는 누구나 이름과 편지를 볼 수 있어요.'),
+    h('p', { className: 'small' }, '일반 계정은 2개까지 만들 수 있고, 14일 뒤 자동 삭제돼요.'),
+    button('가족·친구용 만들기', personal))),
+  h('section', { className: 'next' }, artOf('crane', 'sealed', 1), h('div', {}, h('h2', {}, '우리 반과 함께'),
+    h('p', {}, '학생별로 편지를 모으고 선생님이 확인한 뒤 공개해요. 학생은 위 로그인에서 학급 코드, 번호, 비밀번호를 입력하세요.'),
+    h('p', { className: 'small' }, '교사 등록에는 카카오 연결과 교사 가입 코드가 필요해요.'),
+    family.teacherGuide(), button('학급용 만들기', classroom))),
   family.local(),
   h('ol', { className: 'steps' }, STEPS.map(([picture, title, text]) => h('li', {}, art(picture), h('h2', {}, title), h('p', {}, text)))),
   h('section', { className: 'demo' }, h('h2', {}, '이렇게 모여요'), scroll('하늘이에게', SAMPLES.map(([body, color, stickers]) => paper({ body, color, stickers })))));
@@ -312,7 +384,7 @@ function drawHome({ boards, teaches, className, students }, papers = null) {
 }
 /** kin 이 있으면 가족 롤링페이퍼의 설정이다: 창 이름과, 저장하는 일(알림 글을 돌려준다). */
 function settings(board, kin = null) {
-  const title = h('input', { id: 'f-title', maxLength: 40, required: true, value: board?.title ?? '', placeholder: kin ? '예: 할머니, 생신 축하해요' : '예: 5학년 1반, 고마웠어' });
+  const title = h('input', { id: 'f-title', maxLength: 40, required: true, value: board?.title ?? kin?.draft?.title ?? '', placeholder: kin ? '예: 할머니, 생신 축하해요' : '예: 5학년 1반, 고마웠어' });
   const guidance = h('textarea', { id: 'f-guide', maxLength: 200, rows: 3, value: board?.guidance ?? '', placeholder: kin ? '예: 함께한 일을 하나씩 떠올려 써 주세요.' : '예: 친구가 한 행동을 떠올리며 써 주세요.' });
   const opens = h('input', { id: 'f-open', type: 'datetime-local', value: toLocalInput(board?.opensAt ?? null) });
   const error = h('p', { className: 'error', role: 'alert' }), save = h('button', { className: 'btn primary' }, board ? '저장' : '만들기'), choose = !kin && !board && Array.isArray(roster);
@@ -322,7 +394,7 @@ function settings(board, kin = null) {
   const auto = toggle('자동 승인', '학생이 쓴 글을 바로 통과시켜요. 거친 말이 보이는 글과 로그인 없이 쓴 글은 그래도 선생님이 확인해요.', board?.auto === true);
   const named = toggle('받는 학생에게 쓴 사람 이름 보여 주기', begun && !board.named ? '이름을 숨긴다고 알고 쓴 글이 있어 이제 켤 수 없어요.' : '끄면 친구에게는 익명이에요. 선생님은 언제나 볼 수 있어요. 켜면 쓰기 전에 학생에게 알려요.', board?.named === true, begun && !board.named);
   const guest = toggle('로그인 없이도 쓰기', '같은 반 학생은 로그인한 계정으로 써요. 링크가 있으면 비회원도 쓰고 받는 학생의 번호와 이름을 볼 수 있어요. 반 전체가 하나인 종이는 공개되면 읽을 수도 있어요. 끄면 링크가 바로 닫혀요.', !!board?.link);
-  const style = lookOf(board ?? (kin && { options: FAMILY_LOOK })), gifts = giftPicker(style.gift), dates = toggle('쓴 날짜 보여 주기', '날짜만 보이고 시각은 보이지 않아요. 글마다 따로 바꿀 수도 있어요.', style.dates), decorate = toggle('스티커 쓰기', '끄면 글만 쓸 수 있어요.', style.decorate);
+  const style = lookOf(board ?? (kin && { options: FAMILY_LOOK })), gifts = giftPicker(kin?.draft?.gift ?? style.gift), dates = toggle('쓴 날짜 보여 주기', '날짜만 보이고 시각은 보이지 않아요. 글마다 따로 바꿀 수도 있어요.', style.dates), decorate = toggle('스티커 쓰기', '끄면 글만 쓸 수 있어요.', style.decorate);
   const select = (id, name, list, value) => { const box = h('select', { id }, list.map(([key, text]) => h('option', { value: key, selected: key === value }, text))); return { box, row: h('div', {}, h('label', { htmlFor: id }, name), box) }; };
   const order = select('f-order', '글을 놓는 차례', Object.entries(ORDERS), style.order), length = select('f-length', '한 글의 길이', LENGTHS.map(size => [size, `${size}자까지`]), style.length);
   let rod = style.look; const looks = h('fieldset', { className: 'looks pick' }, h('legend', {}, '글을 붙이는 족자'), Object.entries(LOOKS).map(([key, name]) => h('label', { className: `look-${key}` }, h('input', { type: 'radio', name: 'look', value: key, checked: key === rod, onchange: () => { rod = key; } }), h('i', { 'aria-hidden': 'true' }), h('span', {}, name))));
@@ -745,7 +817,7 @@ function save({ board, who = '', received = [], link = '', early = false }) {
   box.addEventListener('close', () => { signal.stopped = true; urls.forEach(url => URL.revokeObjectURL(url)); });
 }
 const archive = archiveScreen({ act, dialog, login, start, save, say, message: messageOf, shown: setShown, turn: () => { const mine = ++turn; return () => mine === turn; } });
-const family = makeFamily({ archive, act, ask, dialog, say, save, settings, write, login, start, broken, message: messageOf, shown: setShown, account: on => { account.hidden = !on; }, turn: () => { const mine = ++turn; return () => mine === turn; } });
+const family = makeFamily({ continuePreview, archive, act, ask, dialog, say, save, settings, write, login, start, broken, message: messageOf, shown: setShown, account: on => { account.hidden = !on; }, turn: () => { const mine = ++turn; return () => mine === turn; } });
 
 // 공용 기기의 뒤로 가기 캐시에 개인 편지와 인쇄용 카드가 남지 않게 한다.
 addEventListener('pagehide', () => {
@@ -753,7 +825,7 @@ addEventListener('pagehide', () => {
   if (shown?.privateRead) { setShown(null); show(); }
 });
 addEventListener('pageshow', event => { if (event.persisted && !main.childElementCount) void start(); });
-account.addEventListener('click', () => login(() => location.reload()));
+account.addEventListener('click', () => preview && !me && !member ? previewLogin() : login(() => location.reload()));
 // 뒤로 가면 대화상자도 닫는다. 저장하지 않은 글이 있을 때만 남겨 둔다.
 addEventListener('hashchange', () => { for (const box of document.querySelectorAll('dialog[open].dialog')) if (!box.keep?.()) box.close(); say(''); void route(); });
 // 다른 화면에 다녀오면 새 글과 공개 여부를 다시 묻는다. 쓰는 중에는 건드리지 않는다.

@@ -2,7 +2,7 @@
 //   #/f/<링크>            함께 쓰고 읽는 화면
 //   #/m/<id>.<관리 열쇠>   로그인 없이 만든 사람의 관리 화면. 열쇠는 주소의 # 뒤에만 있어 서버 기록에 남지 않는다.
 //   #/p/<id>             계정에 둔 종이의 관리 화면
-import { call, setPerson } from './api.mjs';
+import { call, setPerson, storyOrigin } from './api.mjs';
 import { art, artOf, ribbonOf } from './art.mjs';
 import { dayOf, dayText, lookOf, when } from './core.mjs';
 import { button, gift, h, letters, paper, playing, show, signed, taleOf } from './scene.mjs';
@@ -149,6 +149,7 @@ export function makeFamily(kit) {
     try {
       const data = await call('/papers'); if (!fresh()) return;
       kit.shown(null); show(shelf(data, false), local(),
+        data.limit === 30 && h('div', { className: 'actions' }, h('a', { href: storyOrigin() + '/class-desk?from=rolling', target: '_blank', rel: 'noopener noreferrer' }, '교사 페이지 · 학급 만들기 · 학생 관리')),
         data.limit === 2 && h('section', { className: 'panel' }, h('h2', {}, '우리 반 롤링페이퍼를 만들고 싶다면'), h('p', { className: 'small' }, '선생님으로 등록하면 학생마다 받는 롤링페이퍼를 만들 수 있어요.'), h('div', { className: 'actions start' }, button('선생님 등록하기', () => kit.login(kit.start)))));
     } catch (error) { if (fresh()) kit.broken(error, () => home(name)); }
   }

@@ -8,6 +8,8 @@ import { makeFamily, place } from './family.mjs';
 import { cardOf, loadKakao, pictureOf, sendCard } from './kakao.mjs';
 import { ADVICE, COLORS, ELSEWHERE, FAMILY_LOOK, FAMILY_OCCASIONS, FAMILY_THEMES, FEW, GIFTS, HANDS, LENGTHS, LOOKS, ORDERS, FLAGS, OCCASIONS, STATUS, STICKERS, STICKER_MAX, KINDS, SAMPLE, THEMES, asGiven, batches, concerns, concernsOf, countsFor, dayOf, dayText, familyThemeOf, fromLocalInput, label, lengthOf, lookOf, messageOf, needCare, needsLogin, phase, nextLetter, authoredNotes, writingRecord, writingRules, teacherWriter, accountWriter, pickFriend, pickPrompts, replacedAt, themeOf, toLocalInput } from './core.mjs';
 
+const desk = location.pathname === '/desk.html';
+const studentDesk = desk && new URLSearchParams(location.search).get('mode') === 'student';
 const notice = document.getElementById('notice'), account = document.getElementById('account');
 let me = null, member = null, shown = null, turn = 0;
 /** 받을 학생을 고를 때 쓰는 우리 반 명단. 서버가 줄 때만 받는 방식을 고를 수 있다. */
@@ -62,11 +64,12 @@ function applySession(session) {
   if (me?.role === 'student') void import('./quiz-invitations.js');
   member = !me && session.member === true && session.personId ? session : null;
   setPerson((me ?? member)?.personId ?? '');
-  account.hidden = !me && !member;
+  account.hidden = desk || !me && !member;
   account.textContent = me ? (me.role === 'student' ? label(me) : me.name || '선생님') : member ? member.name || '내 계정' : '';
   account.setAttribute('aria-label', `${account.textContent} 계정`);
 }
 async function start() {
+  if (desk && location.hash && location.hash !== '#/' && !boardId()) { location.replace('#/'); return; }
   if (location.hash.startsWith('#/r/')) return scanCard();
   if (guestToken()) return visit();
   if (place() && place().kind !== 'own') return family.open();
@@ -74,9 +77,13 @@ async function start() {
   try {
     const session = await call('/session');
     if (mine !== turn) return;
+    if (desk && (!session.signedIn || session.role !== (studentDesk ? 'student' : 'teacher') || (!studentDesk && !session.className))) {
+      setPerson(''); me = null; setShown(null);
+      return show(h('p', { className: 'loading' }, studentDesk ? '우리 교실에서 로그인과 활동 허용 여부를 확인해 주세요.' : '놀클래스에서 교사 로그인과 학급을 확인해 주세요.'));
+    }
     applySession(session);
     if (place()?.kind === 'own' && (me ?? member)) return family.open();
-    if (!location.hash || location.hash === '#/') preview ??= takePreview();
+    if (!desk && (!location.hash || location.hash === '#/')) preview ??= takePreview();
     if (me?.role === 'student' && preview) { preview = null; say('개인 롤링페이퍼는 일반 계정이나 선생님 계정으로 만들 수 있어요.'); }
     if (member || (me?.role === 'teacher' && me.className === null)) return family.home();
     if (!me) return welcome(session.member === true, elsewhere(session));
@@ -91,6 +98,7 @@ const guestToken = () => /^#\/g\/([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1] 
 const boardId = () => /^#\/b\/([a-f0-9-]{36})$/.exec(location.hash)?.[1] ?? null;
 async function route(fromStart = false) {
   if (!fromStart) preview = null;
+  if (desk && location.hash && location.hash !== '#/' && !boardId()) { location.replace('#/'); return; }
   if (location.hash.startsWith('#/r/')) return scanCard();
   if (guestToken()) return visit();
   if (place() && (place().kind !== 'own' || me || member)) return family.open();
@@ -100,7 +108,7 @@ async function route(fromStart = false) {
   if (entering) { setShown(null); Object.assign(look, { tab: 'now', student: null }); show(h('p', { className: 'loading' }, '여는 중이에요.')); }
   try {
     // 가족 롤링페이퍼를 아직 모르는 서버에서도 우리 반 목록은 그대로 열린다.
-    const [data, papers] = await Promise.all([call(id ? `/boards/${id}` : '/boards'), !id && me.role === 'teacher' ? call('/papers').catch(() => null) : null]);
+    const [data, papers] = await Promise.all([call(id ? `/boards/${id}` : '/boards'), !desk && !id && me.role === 'teacher' ? call('/papers').catch(() => null) : null]);
     if (mine !== turn) return;
     if (id) { drawBoard(data); if (entering && !data.teaches && data.board.kind === 'each') startRound(); } else { drawHome(data, papers); if (data.teaches) continuePreview(papers); }
   } catch (error) { if (mine === turn) broken(error, route); }
@@ -376,11 +384,11 @@ function drawHome({ boards, teaches, className, students }, papers = null) {
   // 할 일이 있는 것부터: 쓰는 중인 것과 공개된 것을 나누고, 다시 쓸 글과 확인할 글이 있는 종이를 앞에 둔다.
   const todo = board => (teaches ? board.waiting : board.returned) ? 0 : 1, writing = boards.filter(board => !board.open).sort((a, b) => todo(a) - todo(b)), done = boards.filter(board => board.open), groups = writing.length && done.length ? [[teaches ? '함께 쓰는 중' : '글을 써 주세요', writing], [teaches ? '공개한 롤링페이퍼' : '열어 볼 수 있어요', done]] : [['', boards]];
   const canCreate = teaches && (!papers || (papers.limit === 30 && papers.held < papers.limit));
-  show(teaches && family.leaving(boards, papers?.papers ?? []), h('div', { className: 'head' }, h('div', {}, h('p', { className: 'small' }, className), h('h1', {}, '우리 반 롤링페이퍼')), canCreate && boards.length > 0 && button('새 롤링페이퍼', () => settings(null), 'primary')),
-    h('div', { className: 'actions' }, h('a', { className: 'plain', target: '_blank', rel: 'noopener noreferrer', href: storyOrigin() + '/class-desk?from=rolling' }, teaches ? '교사 페이지 · 학생 관리 · 접속 QR' : '학생 페이지 · 내 과제'), h('a', {className:'btn plain', target:'_blank',rel:'noopener noreferrer',href:'https://profile.knolquiz.com/'}, '내 프로필 꾸미기 ↗')),
+  show(!desk && teaches && family.leaving(boards, papers?.papers ?? []), h('div', { className: 'head' }, h('div', {}, h('p', { className: 'small' }, className), h('h1', {}, '우리 반 롤링페이퍼')), canCreate && boards.length > 0 && button('새 롤링페이퍼', () => settings(null), 'primary')),
+    !desk && h('div', { className: 'actions' }, h('a', { className: 'plain', target: '_blank', rel: 'noopener noreferrer', href: storyOrigin() + '/class-desk?from=rolling' }, teaches ? '교사 페이지 · 학생 관리 · 접속 QR' : '학생 페이지 · 내 과제'), h('a', {className:'btn plain', target:'_blank',rel:'noopener noreferrer',href:'https://profile.knolquiz.com/'}, '내 프로필 꾸미기 ↗')),
     boards.length ? groups.map(([name, list]) => h('section', { className: 'group' }, name && h('h2', {}, name, h('span', {}, `${list.length}개`)), h('ul', { className: 'boards' }, list.map(board => h('li', {}, h('a', { href: `#/b/${board.id}` },
       artOf(lookOf(board).gift, board.open ? 'sealed' : 'open', ribbonOf(board.id)), h('span', { className: 'info' }, h('span', { className: 'badges' }, h('span', { className: `badge ${phase(board).key}` }, phase(board).text), board.kind && board.kind !== 'each' && h('span', { className: 'badge kind' }, KINDS[board.kind][0])), h('strong', {}, board.title), detail(board), teaches && board.expiresAt && h('span', { className: 'small' }, family.ending(board)))))))))
-      : h('section', { className: 'blank' }, art('empty'), h('h2', {}, '아직 롤링페이퍼가 없어요'), h('p', {}, teaches ? '하나를 만들면 우리 반 학생 모두의 종이가 한 번에 생겨요.' : '선생님이 만들면 여기에 나타나요.'), canCreate && button('새 롤링페이퍼', () => settings(null), 'primary big')), papers ? family.shelf(papers, true) : archive.picker());
+      : h('section', { className: 'blank' }, art('empty'), h('h2', {}, '아직 롤링페이퍼가 없어요'), h('p', {}, teaches ? '하나를 만들면 우리 반 학생 모두의 종이가 한 번에 생겨요.' : '선생님이 만들면 여기에 나타나요.'), canCreate && button('새 롤링페이퍼', () => settings(null), 'primary big')), desk ? null : papers ? family.shelf(papers, true) : archive.picker());
 }
 /** kin 이 있으면 가족 롤링페이퍼의 설정이다: 창 이름과, 저장하는 일(알림 글을 돌려준다). */
 function settings(board, kin = null) {
@@ -492,7 +500,7 @@ function teacherBoard(data) {
   const writers = h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: look.writers, onchange: event => { look.writers = event.target.checked; look.sent = false; if (!look.writers && !people.some(s => s.id === look.student)) look.student = null; redraw(); main.querySelector('.tabs [type=checkbox]').focus({ preventScroll: true }); } }), '교사 화면에 쓴 사람 표시');
   const chosen = look.tab !== 'progress' && counts.find(student => student.id === (shared ? 'class' : look.student));
   const odd = waiting.filter(note => flagged.has(note)), fine = waiting.filter(note => !flagged.has(note)), care = shared ? [] : needCare(given, students.length), silent = writing.filter(student => !student.written);
-  const invite = link => { const url = `${location.origin}${location.pathname}#/g/${link}`, box = h('input', { readOnly: true, value: url, 'aria-label': '초대 링크', onfocus: event => event.target.select() });
+  const invite = link => { const url = `${location.origin}${desk ? '/' : location.pathname}#/g/${link}`, box = h('input', { readOnly: true, value: url, 'aria-label': '초대 링크', onfocus: event => event.target.select() });
     return h('section', { className: 'panel' }, h('h2', {}, board.quickSize ? '간편 모드 참여 링크' : '로그인 없이 쓰는 링크'), h('p', { className: 'small' }, board.quickSize && board.open ? '먼저 개인 열람 카드를 나눠 주세요. 공통 링크에서는 내 번호와 열람번호로, 개인 QR로는 바로 열어요.' : '같은 반 학생이 로그인하면 학생 계정으로 연결돼요. 로그인 없이 쓴 글은 항상 선생님 확인을 거쳐요.'), h('div', { className: 'share' }, box, button('복사', async () => { try { await navigator.clipboard.writeText(url); say('링크를 복사했어요.'); } catch { box.select(); say('링크를 골라 두었어요. 복사해 주세요.'); } }))); };
   const go = (tab, student = null) => { Object.assign(look, { tab, student, sent: false }); redraw(); scrollTo(0, 0); };
   let body;
@@ -604,7 +612,7 @@ function teacherBoard(data) {
       data.stickers && !board.open && act(board.locked ? '쓰기 다시 열기' : '쓰기 멈추기', async () => { await change(id, '/lock', { locked: !board.locked }); say(board.locked ? '다시 쓸 수 있어요.' : '학생은 이제 읽기만 할 수 있어요.'); }),
       board.open ? act('공개 멈추기', () => change(id, '/update', { title: board.title, guidance: board.guidance, opensAt: null }))
         : button('지금 공개', () => { const pick = board.options && giftPicker(board.options.gift); ask('지금 공개할까요?', waiting.length ? `아직 확인하지 않은 글 ${waiting.length}개는 보이지 않아요. 공개하면 학생은 더 쓸 수 없어요.` : '학생이 자기가 받은 글을 볼 수 있어요. 공개하면 더 쓸 수 없어요.', '공개', () => change(id, '/open', pick ? { options: { gift: pick.value } } : {}), pick?.row); }, ready ? 'primary' : ''))),
-    students.length ? null : h('p', { className: 'tip' }, '학급 명단이 비어 있어요. 계정 없이 쓰려면 새 롤링페이퍼에서 간편 모드를 선택하세요. ', h('a', { href: `${storyOrigin()}/teacher?tab=students` }, '학생 만들러 가기')),
+    students.length ? null : h('p', { className: 'tip' }, '학급 명단이 비어 있어요. 계정 없이 쓰려면 새 롤링페이퍼에서 간편 모드를 선택하세요. ', desk ? '관리창을 닫고 학생 메뉴를 선택하세요.' : h('a', { href: `${storyOrigin()}/teacher?tab=students` }, '학생 만들러 가기')),
     h('div', { className: 'bar tabs' }, h('div', { role: 'group', 'aria-label': '보기' }, tab('now', '한눈에'), tab('check', `확인할 글 ${waiting.length}`), tab('people', shared ? '우리 반 종이' : `학생별 ${look.writers ? students.length : people.length}`), !shared && tab('progress', '작성 현황')), writers), ...body,
     h('p', { className: 'end' }, button('롤링페이퍼 지우기', () => ask('이 롤링페이퍼를 지울까요?', `글 ${notes.length}개가 함께 지워지고 되돌릴 수 없어요. 간직하려면 먼저 인쇄해 주세요.`, '지우기', async () => { await call(`/boards/${id}/delete`, {}); location.hash = '#/'; say('지웠어요.'); }), 'quiet')));
 }
